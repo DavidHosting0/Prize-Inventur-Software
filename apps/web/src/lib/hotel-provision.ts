@@ -4,6 +4,7 @@ import {
 } from "@prize/types";
 import { prisma } from "./db";
 import { ensureCentralWarehouse } from "./warehouse";
+import { ensureDefaultCostCenters } from "./cost-centers";
 
 const DEFAULT_CATEGORIES = [
   { name: "Getränke", code: "DRINKS", sortOrder: 1 },
@@ -21,6 +22,7 @@ const DEFAULT_CATEGORIES = [
  */
 export async function provisionNewHotel(hotelId: string) {
   await ensureCentralWarehouse(hotelId);
+  await ensureDefaultCostCenters(hotelId);
 
   await prisma.productCategory.createMany({
     data: DEFAULT_CATEGORIES.map((c) => ({

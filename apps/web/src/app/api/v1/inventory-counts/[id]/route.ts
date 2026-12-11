@@ -50,6 +50,9 @@ export async function GET(
       prisma.inventoryCount.findFirst({
         where: { id, hotelId: hotelId },
         include: {
+          snapshot: {
+            select: { takenAt: true, totalValue: true, _count: { select: { lines: true } } },
+          },
           items: {
             include: { product: true },
             orderBy: { product: { name: "asc" } },

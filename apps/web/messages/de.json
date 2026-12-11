@@ -531,7 +531,8 @@
       "UPCOMING": "Geplant"
     },
     "countOnPhone": "Am Handy zählen",
-    "liveView": "Live"
+    "liveView": "Live",
+    "snapshotHint": "Lagerwert beim Abschluss: {value} ({n} Artikel mit Bestand). Dieser Stand ist der Anfangsbestand für die nächste Auswertung."
   },
   "goodsReceipt": {
     "title": "Wareneingang",
@@ -834,6 +835,23 @@
       "delete": "Löschen",
       "deleteConfirm": "Zone „{name}“ löschen? Wurde darin schon gezählt, wird sie nur deaktiviert.",
       "exists": "Diese Zone gibt es schon."
+    },
+    "costCenters": {
+      "title": "Kostenstellen",
+      "hint": "Wo Ware verbraucht wird (Bar, Küche, Frühstück, Minibar …). Jeder Verkauf, Schwund und jede Entnahme wird einer Kostenstelle zugeordnet – Grundlage für Verbrauch und Wareneinsatz pro Outlet.",
+      "name": "Name der Kostenstelle",
+      "newName": "Neue Kostenstelle",
+      "add": "Hinzufügen",
+      "inactive": "Inaktiv",
+      "deactivate": "Deaktivieren",
+      "activate": "Aktivieren",
+      "exists": "Diese Kostenstelle gibt es schon.",
+      "registers": "Kassen",
+      "registersHint": "Alles, was an dieser Kasse verkauft wird, zählt für diese Kostenstelle (z. B. Bar-Kasse → Bar).",
+      "categories": "Warengruppen",
+      "categoriesHint": "Gilt, wenn die Kasse keine eigene Kostenstelle hat, und für Schwund ohne eigene Auswahl.",
+      "byCategory": "Nach Warengruppe",
+      "unassigned": "Nicht zugeordnet"
     }
   },
   "notifications": {
@@ -1566,5 +1584,10 @@
     "pack": "Packung à {n}",
     "undo": "Rückgängig",
     "undoLearnConfirm": "Barcode {code} wieder von {name} lösen?"
+  },
+  "costCenters": {
+    "label": "Kostenstelle",
+    "auto": "Automatisch (nach Warengruppe)",
+    "none": "Keine – nur Korrektur"
   }
 }

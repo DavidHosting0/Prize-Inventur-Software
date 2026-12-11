@@ -10,6 +10,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Plus, Trash2 } from "lucide-react";
 import { InventoryControlSettings } from "@/components/inventory-control-settings";
 import { InventoryZonesCard } from "@/components/inventory-zones-card";
+import { CostCentersCard } from "@/components/cost-centers-card";
 import {
   DEFAULT_INVENTORY_SETTINGS,
   type InventorySettingsJson,
@@ -548,6 +549,7 @@ export default function SettingsPage() {
             </CardBody>
           </Card>
           <InventoryZonesCard />
+          <CostCentersCard />
           </div>
         }
       />

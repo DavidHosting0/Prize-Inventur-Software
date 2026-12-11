@@ -81,6 +81,8 @@ export async function bookReceiptLine(
     userId: input.userId,
     delta: stockQty,
     type: "PURCHASE",
+    // Valued at what was paid; without a price at the average price.
+    unitCost: input.receiptPrice.gt(0) ? input.receiptPrice : null,
     reason: input.reason,
     referenceType: "GoodsReceipt",
     referenceId: input.referenceId,

@@ -5,6 +5,7 @@ import { bottlesToMl } from "./liquid-stock";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
 import { getCentralWarehouse } from "./warehouse";
+import { resolveCostCenterId } from "./cost-centers";
 
 export const WASTE_REASONS = [
   "EXPIRED",
@@ -24,6 +25,8 @@ export async function recordWaste(
     warehouseId?: string;
     quantity: number;
     reason: WasteReason | string;
+    /** Where it was thrown away; default: the article group's cost center. */
+    costCenterId?: string | null;
   }
 ) {
   assertSessionHotelId(user);
@@ -34,6 +37,7 @@ export async function recordWaste(
 
   const warehouse = await getCentralWarehouse(user.hotelId);
   void input.warehouseId;
+  const costCenterId = await resolveCostCenterId(user.hotelId, input.costCenterId ?? undefined);
 
   // Entered in sale units (bottles for liquids), priced per unit; the stock
   // itself is kept in stock units (ml for liquids).
@@ -60,6 +64,7 @@ export async function recordWaste(
       userId: user.id,
       delta: stockQty.neg(),
       type: "WASTE",
+      costCenterId,
       reason: `Food waste: ${input.reason}`,
       referenceType: "Waste",
       referenceId: waste.id,

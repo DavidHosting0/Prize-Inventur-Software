@@ -17,6 +17,7 @@ import { formatMoney, toNumber } from "@/lib/money";
 import { stockValue } from "@/lib/liquid-stock-format";
 import { Link } from "@/i18n/navigation";
 import { InlineAlert } from "@/components/inline-alert";
+import { CostCenterSelect } from "@/components/cost-center-select";
 
 type StockDetailPanelProps = {
   productId: string | null;
@@ -149,10 +150,13 @@ export function StockDetailPanel({
 }: StockDetailPanelProps) {
   const t = useTranslations("stock");
   const tc = useTranslations("common");
+  const tcc = useTranslations("costCenters");
   const qc = useQueryClient();
   const [tab, setTab] = useState<TabId>("overview");
   const [adjustQty, setAdjustQty] = useState(0);
   const [adjustReason, setAdjustReason] = useState("");
+  /** Set for a withdrawal by an outlet; empty for a plain correction. */
+  const [adjustCostCenter, setAdjustCostCenter] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -191,6 +195,7 @@ export function StockDetailPanel({
           productId,
           quantity: adjustQty,
           reason: adjustReason || t("manualReason"),
+          costCenterId: adjustCostCenter || null,
         }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
@@ -199,6 +204,7 @@ export function StockDetailPanel({
     onSuccess: () => {
       setAdjustQty(0);
       setAdjustReason("");
+      setAdjustCostCenter("");
       setError(null);
       qc.invalidateQueries({ queryKey: ["stock"] });
       qc.invalidateQueries({ queryKey: ["stock-detail", productId] });
@@ -449,6 +455,14 @@ export function StockDetailPanel({
                             value={adjustReason}
                             onChange={(e) => setAdjustReason(e.target.value)}
                             placeholder={t("manualReason")}
+                          />
+                        </div>
+                        <div className="min-w-[140px]">
+                          <Label>{tcc("label")}</Label>
+                          <CostCenterSelect
+                            value={adjustCostCenter}
+                            onChange={setAdjustCostCenter}
+                            emptyLabel={tcc("none")}
                           />
                         </div>
                         <Button

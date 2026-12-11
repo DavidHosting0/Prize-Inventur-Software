@@ -163,6 +163,8 @@ model Hotel {
   posArticles   PosArticle[]
   inventoryZones InventoryZone[]
   productBarcodes ProductBarcode[]
+  costCenters     CostCenter[]
+  stockSnapshots  StockSnapshot[]
 
   @@index([organizationId])
 }
@@ -184,6 +186,7 @@ model Warehouse {
   transfersFrom StockTransfer[] @relation("TransferFrom")
   transfersTo   StockTransfer[] @relation("TransferTo")
   goodsReceipts GoodsReceipt[]
+  stockSnapshots StockSnapshot[]
 
   @@unique([hotelId, code])
   @@index([hotelId])
@@ -276,9 +279,13 @@ model ProductCategory {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  hotel    Hotel     @relation(fields: [hotelId], references: [id])
-  products Product[]
-  counts   InventoryCount[]
+  // Default cost center for consumption of this group's articles.
+  costCenterId String?
+
+  hotel      Hotel       @relation(fields: [hotelId], references: [id])
+  products   Product[]
+  counts     InventoryCount[]
+  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
 
   @@unique([hotelId, code])
   @@index([hotelId])
@@ -372,6 +379,7 @@ model Product {
   minibarRecords   MinibarRecord[]
   posArticles      PosArticle[]
   extraBarcodes    ProductBarcode[]
+  snapshotLines    StockSnapshotLine[]
 
   @@unique([hotelId, sku])
   @@index([hotelId])
@@ -413,14 +421,22 @@ model InventoryMovement {
   reason        String?
   referenceType String?
   referenceId   String?
+  // Value at booking time: CHF per purchase unit (bottle, piece, kg …) and
+  // the signed CHF amount of the movement. Null for older movements.
+  unitCost      Decimal?     @db.Decimal(14, 4)
+  value         Decimal?     @db.Decimal(14, 4)
+  // Who consumed it (bar, kitchen …): sales, waste and withdrawals.
+  costCenterId  String?
   createdAt     DateTime     @default(now())
 
-  hotel     Hotel     @relation(fields: [hotelId], references: [id])
-  product   Product   @relation(fields: [productId], references: [id])
-  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
-  user      User?     @relation(fields: [userId], references: [id])
+  hotel      Hotel       @relation(fields: [hotelId], references: [id])
+  product    Product     @relation(fields: [productId], references: [id])
+  warehouse  Warehouse   @relation(fields: [warehouseId], references: [id])
+  user       User?       @relation(fields: [userId], references: [id])
+  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
 
   @@index([hotelId, createdAt])
+  @@index([hotelId, costCenterId, createdAt])
   @@index([productId, createdAt])
   @@index([warehouseId, createdAt])
   @@index([referenceType, referenceId])
@@ -435,9 +451,13 @@ model CashRegister {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  hotel    Hotel         @relation(fields: [hotelId], references: [id])
-  sessions CashSession[]
-  sales    Sale[]
+  // Sales at this till are consumption of this cost center (e.g. the bar).
+  costCenterId String?
+
+  hotel      Hotel         @relation(fields: [hotelId], references: [id])
+  sessions   CashSession[]
+  sales      Sale[]
+  costCenter CostCenter?   @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
 
   @@unique([hotelId, code])
 }
@@ -586,6 +606,7 @@ model InventoryCount {
   items       InventoryCountItem[]
   entries     InventoryCountEntry[]
   approvals   InventoryCountApproval[]
+  snapshot    StockSnapshot?
 
   @@index([hotelId, status])
   @@index([scheduleId, periodKey])
@@ -1075,5 +1096,64 @@ model MinibarRecord {
   product Product @relation(fields: [productId], references: [id])
 
   @@index([hotelId, roomNumber, createdAt])
+  @@index([productId])
+}
+
+/// Where goods are consumed: bar, kitchen, breakfast, minibar …
+model CostCenter {
+  id        String   @id @default(cuid())
+  hotelId   String
+  code      String
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  hotel      Hotel               @relation(fields: [hotelId], references: [id])
+  registers  CashRegister[]
+  categories ProductCategory[]
+  movements  InventoryMovement[]
+
+  @@unique([hotelId, code])
+  @@index([hotelId])
+}
+
+/// Stock and value of every article at one moment, e.g. when a count closes.
+/// Two snapshots and the movements between them give the consumption.
+model StockSnapshot {
+  id          String   @id @default(cuid())
+  hotelId     String
+  warehouseId String
+  /// COUNT_CLOSE: taken when an inventory count was closed.
+  kind        String   @default("COUNT_CLOSE")
+  countId     String?  @unique
+  takenAt     DateTime @default(now())
+  totalValue  Decimal  @db.Decimal(14, 2)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  hotel     Hotel               @relation(fields: [hotelId], references: [id])
+  warehouse Warehouse           @relation(fields: [warehouseId], references: [id])
+  count     InventoryCount?     @relation(fields: [countId], references: [id], onDelete: SetNull)
+  lines     StockSnapshotLine[]
+
+  @@index([hotelId, takenAt])
+}
+
+model StockSnapshotLine {
+  id         String  @id @default(cuid())
+  snapshotId String
+  productId  String
+  /// Stock units (ml for liquids).
+  quantity   Decimal @db.Decimal(14, 3)
+  /// CHF per purchase unit at that moment.
+  unitCost   Decimal @db.Decimal(14, 4)
+  value      Decimal @db.Decimal(14, 4)
+
+  snapshot StockSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id])
+
+  @@unique([snapshotId, productId])
   @@index([productId])
 }

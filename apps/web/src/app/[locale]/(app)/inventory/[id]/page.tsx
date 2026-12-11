@@ -693,6 +693,14 @@ export default function InventoryDetailPage() {
       {cancelled ? (
         <InlineAlert tone="warning">{t("cancelledHint")}</InlineAlert>
       ) : null}
+      {closed && count.snapshot && !blind ? (
+        <InlineAlert tone="info">
+          {t("snapshotHint", {
+            value: formatMoney(toNumber(count.snapshot.totalValue), currency, locale),
+            n: count.snapshot._count.lines,
+          })}
+        </InlineAlert>
+      ) : null}
       {notice ? <InlineAlert tone="info">{notice}</InlineAlert> : null}
       {stats.recount > 0 && canEdit && !notice ? (
         <InlineAlert tone="warning">{t("recountHint", { n: stats.recount })}</InlineAlert>

@@ -195,6 +195,20 @@ export const stockAdjustSchema = z.object({
   warehouseId: z.string().cuid().optional(),
   quantity: z.coerce.number(),
   reason: z.string().min(1).max(500),
+  /** Set for a withdrawal: who took it (kitchen, bar …). */
+  costCenterId: z.string().cuid().optional().nullable(),
+});
+
+export const costCenterSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const costCenterAssignSchema = z.object({
+  kind: z.enum(["register", "category"]),
+  id: z.string().cuid(),
+  costCenterId: z.string().cuid().nullable(),
 });
 
 export const cashCloseSchema = z.object({
@@ -243,6 +257,8 @@ export const createWasteSchema = z.object({
   warehouseId: z.string().cuid().optional(),
   quantity: z.coerce.number().positive(),
   reason: z.string().min(1).max(100),
+  /** Where it was thrown away; default: the article group's cost center. */
+  costCenterId: z.string().cuid().optional().nullable(),
 });
 
 export const supplierSchema = z.object({

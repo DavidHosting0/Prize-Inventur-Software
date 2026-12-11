@@ -5,6 +5,7 @@ import { bottlesToMl } from "./liquid-stock";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
 import { getCentralWarehouse } from "./warehouse";
+import { costCenterIdByCode } from "./cost-centers";
 
 /**
  * Record minibar consumption for a room.
@@ -51,6 +52,7 @@ export async function recordMinibarConsumption(
       // Entered in bottles/pieces; liquid stock is kept in ml.
       delta: bottlesToMl(product, qty).neg(),
       type: "SALE",
+      costCenterId: (await costCenterIdByCode(user.hotelId, "MINIBAR", tx)) ?? undefined,
       reason: `Minibar room ${input.roomNumber} (reference only, no folio)`,
       referenceType: "MinibarRecord",
       referenceId: record.id,

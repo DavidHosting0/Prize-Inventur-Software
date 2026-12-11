@@ -531,7 +531,8 @@
       "UPCOMING": "Planned"
     },
     "countOnPhone": "Count on phone",
-    "liveView": "Live"
+    "liveView": "Live",
+    "snapshotHint": "Stock value at closing: {value} ({n} articles in stock). This is the opening stock for the next analysis."
   },
   "goodsReceipt": {
     "title": "Goods receipt",
@@ -834,6 +835,23 @@
       "delete": "Delete",
       "deleteConfirm": "Delete zone “{name}”? If it was already counted in, it is only deactivated.",
       "exists": "This zone already exists."
+    },
+    "costCenters": {
+      "title": "Cost centers",
+      "hint": "Where goods are consumed (bar, kitchen, breakfast, minibar …). Every sale, waste and withdrawal is assigned to a cost center – the basis for consumption and cost of goods per outlet.",
+      "name": "Cost center name",
+      "newName": "New cost center",
+      "add": "Add",
+      "inactive": "Inactive",
+      "deactivate": "Deactivate",
+      "activate": "Activate",
+      "exists": "This cost center already exists.",
+      "registers": "Tills",
+      "registersHint": "Everything sold at this till counts for this cost center (e.g. bar till → bar).",
+      "categories": "Article groups",
+      "categoriesHint": "Used when the till has no cost center of its own, and for waste without a choice.",
+      "byCategory": "By article group",
+      "unassigned": "Not assigned"
     }
   },
   "notifications": {
@@ -1566,5 +1584,10 @@
     "pack": "pack of {n}",
     "undo": "Undo",
     "undoLearnConfirm": "Unlink barcode {code} from {name}?"
+  },
+  "costCenters": {
+    "label": "Cost center",
+    "auto": "Automatic (by article group)",
+    "none": "None – correction only"
   }
 }

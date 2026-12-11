@@ -321,6 +321,13 @@ async function applySaleStock(
 ) {
   const warehouse = await getCentralWarehouse(user.hotelId, tx);
   const sign = direction === "SALE" ? -1 : 1;
+  // A till with a cost center (e.g. the bar till) books everything sold
+  // there to it; otherwise each article's group decides.
+  const sale = await tx.sale.findUnique({
+    where: { id: saleId },
+    select: { cashRegister: { select: { costCenterId: true } } },
+  });
+  const costCenterId = sale?.cashRegister?.costCenterId ?? undefined;
 
   for (const item of items) {
     if (item.recipeId) {
@@ -355,6 +362,7 @@ async function applySaleStock(
           userId: user.id,
           delta: deltaQty.mul(sign),
           type: direction === "SALE" ? "SALE" : "RETURN",
+          costCenterId,
           reason: `${reason} (Rezept)`,
           referenceType: "Sale",
           referenceId: saleId,
@@ -377,6 +385,7 @@ async function applySaleStock(
       userId: user.id,
       delta: deltaQty.mul(sign),
       type: direction === "SALE" ? "SALE" : "RETURN",
+      costCenterId,
       reason,
       referenceType: "Sale",
       referenceId: saleId,

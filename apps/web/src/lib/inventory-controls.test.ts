@@ -19,6 +19,7 @@ import {
   deleteInventorySchedule,
 } from "./inventory-schedules";
 import { buildCountPdf, buildCountWorkbook, loadCountReport } from "./inventory-report";
+import { stockUnitsValue } from "./liquid-stock";
 import { CENTRAL_WAREHOUSE_CODE } from "./warehouse";
 import type { SessionUser } from "./rbac";
 
@@ -290,6 +291,42 @@ describe("inventory controls (phase 1)", () => {
     expect(approvals).toHaveLength(1);
     expect(approvals[0]).toMatchObject({ userId: fb.id, level: 1 });
     expect(Number(approvals[0]!.valueDiffAbs)).toBeCloseTo(2 * limePrice, 2);
+  });
+
+  it("freezes stock and value of the whole Lager when a count closes", async () => {
+    await setStock(limeId, 10);
+    const countId = await newCount([limeId]);
+    await countInventoryItem(admin, countId, limeId, 7);
+    await submitInventoryForReview(admin, countId);
+    await closeInventoryCount(admin, countId);
+
+    const snapshot = await prisma.stockSnapshot.findUniqueOrThrow({
+      where: { countId },
+      include: { lines: true },
+    });
+    expect(snapshot).toMatchObject({ hotelId, warehouseId: lagerId, kind: "COUNT_CLOSE" });
+
+    // Every article with stock, not only the counted ones, at its value.
+    const levels = await prisma.stockLevel.findMany({
+      where: { warehouseId: lagerId, quantity: { not: 0 } },
+      include: { product: true },
+    });
+    expect(snapshot.lines).toHaveLength(levels.length);
+    const expected = levels.reduce(
+      (sum, l) => sum + Number(stockUnitsValue(l.product, l.quantity).toDecimalPlaces(4)),
+      0
+    );
+    expect(Number(snapshot.totalValue)).toBeCloseTo(expected, 2);
+
+    const lime = snapshot.lines.find((l) => l.productId === limeId)!;
+    expect(Number(lime.quantity)).toBe(7);
+    expect(Number(lime.value)).toBeCloseTo(7 * limePrice, 4);
+
+    // The variance itself is booked with its value.
+    const adjustment = await prisma.inventoryMovement.findFirstOrThrow({
+      where: { referenceId: countId, type: "INVENTORY_ADJUSTMENT" },
+    });
+    expect(Number(adjustment.value)).toBeCloseTo(-3 * limePrice, 4);
   });
 
   it("waits for management when the total variance is high", async () => {

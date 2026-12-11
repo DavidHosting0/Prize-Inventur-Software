@@ -20,6 +20,8 @@ async function main() {
   await prisma.posCategory.deleteMany();
   await prisma.cashSession.deleteMany();
   await prisma.cashRegister.deleteMany();
+  await prisma.stockSnapshotLine.deleteMany();
+  await prisma.stockSnapshot.deleteMany();
   await prisma.inventoryCountEntry.deleteMany();
   await prisma.inventoryCountApproval.deleteMany();
   await prisma.inventoryCountItem.deleteMany();
@@ -50,6 +52,7 @@ async function main() {
   await prisma.permission.deleteMany();
   await prisma.role.deleteMany();
   await prisma.warehouse.deleteMany();
+  await prisma.costCenter.deleteMany();
   await prisma.hotel.deleteMany();
   await prisma.organization.deleteMany();
 
@@ -405,6 +408,33 @@ async function main() {
       })
     )
   );
+
+  // Cost centers (where goods are consumed); demo article groups mapped.
+  const categoryCostCenter: Record<string, string> = {
+    DRINKS: "BAR",
+    BAR: "BAR",
+    SNACKS: "BAR",
+    BREAKFAST: "BREAKFAST",
+    RESTAURANT: "KITCHEN",
+    MINIBAR: "MINIBAR",
+  };
+  for (const h of [hotel, hotel2]) {
+    await prisma.costCenter.createMany({
+      data: [
+        { code: "BAR", name: "Bar" },
+        { code: "KITCHEN", name: "Küche" },
+        { code: "BREAKFAST", name: "Frühstück" },
+        { code: "MINIBAR", name: "Minibar" },
+      ].map((c, i) => ({ hotelId: h.id, ...c, sortOrder: i })),
+    });
+    const centers = await prisma.costCenter.findMany({ where: { hotelId: h.id } });
+    for (const [category, center] of Object.entries(categoryCostCenter)) {
+      await prisma.productCategory.updateMany({
+        where: { hotelId: h.id, code: category },
+        data: { costCenterId: centers.find((c) => c.code === center)!.id },
+      });
+    }
+  }
 
   const supplier = await prisma.supplier.create({
     data: {

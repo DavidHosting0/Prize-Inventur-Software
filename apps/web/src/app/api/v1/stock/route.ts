@@ -13,6 +13,7 @@ import { stockAdjustSchema } from "@prize/validators";
 import { applyStockChange } from "@/lib/stock";
 import { writeAuditLog } from "@/lib/audit";
 import { getCentralWarehouse } from "@/lib/warehouse";
+import { resolveCostCenterId } from "@/lib/cost-centers";
 
 export async function GET(req: Request) {
   try {
@@ -133,6 +134,8 @@ export async function POST(req: Request) {
     });
     if (!product) return jsonError("Product not found", 404, "PRODUCT_NOT_FOUND");
 
+    // A withdrawal for an outlet counts as its consumption.
+    const costCenterId = await resolveCostCenterId(hotelId, parsed.data.costCenterId ?? null);
     const result = await prisma.$transaction(async (tx) => {
       return applyStockChange(tx, {
         hotelId: hotelId,
@@ -142,6 +145,7 @@ export async function POST(req: Request) {
         delta: parsed.data.quantity,
         type: "MANUAL_ADJUSTMENT",
         reason: parsed.data.reason,
+        costCenterId,
       });
     });
 
@@ -164,6 +168,9 @@ export async function POST(req: Request) {
     return NextResponse.json(result);
   } catch (e) {
     if (isNextResponse(e)) return e;
+    if (e instanceof Error && e.message === "COST_CENTER_NOT_FOUND") {
+      return jsonError("Kostenstelle nicht gefunden", 400, "COST_CENTER_NOT_FOUND");
+    }
     if (e instanceof Error && e.message === "INSUFFICIENT_STOCK") {
       return jsonError("Nicht genügend Bestand", 400, "INSUFFICIENT_STOCK");
     }

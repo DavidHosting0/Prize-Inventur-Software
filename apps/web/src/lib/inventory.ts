@@ -13,6 +13,7 @@ import type {
   InventoryFrequencyCode,
   InventorySettingsJson,
 } from "@prize/types";
+import { takeStockSnapshot } from "./stock-snapshots";
 
 /** Counting is possible in these states. */
 const COUNTING_STATUSES = ["IN_PROGRESS", "DRAFT"];
@@ -928,6 +929,14 @@ export async function closeInventoryCount(
         clampAtZero: true,
       });
     }
+
+    // Stock and value at closing: the opening stock of the next period.
+    await takeStockSnapshot(tx, {
+      hotelId: user.hotelId,
+      warehouseId,
+      countId: count.id,
+      userId: user.id,
+    });
 
     await tx.inventoryCountApproval.create({
       data: {
