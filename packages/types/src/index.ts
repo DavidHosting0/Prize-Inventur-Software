@@ -180,6 +180,11 @@ export type InventorySettingsJson = {
   liquidStep: number;
   staleOpenDays: number;
   showMlAlongsideBottles: boolean;
+  /**
+   * Blind count: people who count (without inventory.close) never see the
+   * book quantity or the variance while the count is open.
+   */
+  blindCount: boolean;
 };
 
 export const DEFAULT_INVENTORY_SETTINGS: InventorySettingsJson = {
@@ -190,6 +195,7 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettingsJson = {
   liquidStep: 0.05,
   staleOpenDays: 14,
   showMlAlongsideBottles: true,
+  blindCount: true,
 };
 
 export const POS_ARTICLE_TYPES = ["PRODUCT", "RECIPE"] as const;

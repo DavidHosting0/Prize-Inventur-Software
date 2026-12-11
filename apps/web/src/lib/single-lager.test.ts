@@ -10,6 +10,7 @@ import {
   createInventoryCount,
   countInventoryItem,
   closeInventoryCount,
+  submitInventoryForReview,
 } from "./inventory";
 import { recordWaste } from "./waste";
 import { createStockTransfer } from "./transfers";
@@ -23,6 +24,7 @@ describe("single central Lager architecture", () => {
   let hotelId: string;
   let lagerId: string;
   let productId: string;
+  let purchasePrice: number;
   let supplierId: string;
 
   beforeAll(async () => {
@@ -57,10 +59,12 @@ describe("single central Lager architecture", () => {
     });
     lagerId = lager.id;
 
+    // A product counted in pieces: liquids (stock in ml) have their own tests.
     const product = await prisma.product.findFirstOrThrow({
-      where: { sku: "BEV-COKE-033", hotelId },
+      where: { sku: "BAR-LIME", hotelId },
     });
     productId = product.id;
+    purchasePrice = Number(product.purchasePrice);
 
     const supplier = await prisma.supplier.findFirstOrThrow({
       where: { hotelId },
@@ -109,7 +113,8 @@ describe("single central Lager architecture", () => {
           qtyOrdered: 10,
           qtyDelivered: 10,
           qtyDamaged: 0,
-          purchasePrice: 0.85,
+          // Same price as the product, so the test leaves its price as it is.
+          purchasePrice,
         },
       ],
     });
@@ -132,6 +137,7 @@ describe("single central Lager architecture", () => {
       productIds: [productId],
     });
     await countInventoryItem(user, count.id, productId, target);
+    await submitInventoryForReview(user, count.id);
     await closeInventoryCount(user, count.id);
 
     const after = await prisma.stockLevel.findUniqueOrThrow({

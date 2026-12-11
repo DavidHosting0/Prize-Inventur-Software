@@ -17,9 +17,15 @@ export async function applyStockChange(
     reason?: string;
     referenceType?: string;
     referenceId?: string;
+    /**
+     * Book at most down to 0 instead of failing (inventory adjustments:
+     * the physical count wins, stock can never go negative).
+     */
+    clampAtZero?: boolean;
   }
 ) {
-  const delta = new Prisma.Decimal(input.delta);
+  let delta = new Prisma.Decimal(input.delta);
+  let reason = input.reason;
 
   const locked = await tx.$queryRaw<Array<{ id: string; quantity: Prisma.Decimal }>>`
     SELECT id, quantity FROM "StockLevel"
@@ -34,9 +40,12 @@ export async function applyStockChange(
     before = new Prisma.Decimal(locked[0].quantity.toString());
   }
 
-  const after = before.add(delta);
+  let after = before.add(delta);
   if (after.lt(0)) {
-    throw new Error("INSUFFICIENT_STOCK");
+    if (!input.clampAtZero) throw new Error("INSUFFICIENT_STOCK");
+    delta = before.neg();
+    after = new Prisma.Decimal(0);
+    reason = `${reason ?? ""} (auf 0 begrenzt)`.trim();
   }
 
   let stock;
@@ -70,8 +79,16 @@ export async function applyStockChange(
         `;
         if (!again[0]) throw e;
         before = new Prisma.Decimal(again[0].quantity.toString());
-        const retryAfter = before.add(delta);
-        if (retryAfter.lt(0)) throw new Error("INSUFFICIENT_STOCK");
+        // Start again from the requested delta: the row now has a real balance.
+        delta = new Prisma.Decimal(input.delta);
+        reason = input.reason;
+        let retryAfter = before.add(delta);
+        if (retryAfter.lt(0)) {
+          if (!input.clampAtZero) throw new Error("INSUFFICIENT_STOCK");
+          delta = before.neg();
+          retryAfter = new Prisma.Decimal(0);
+          reason = `${reason ?? ""} (auf 0 begrenzt)`.trim();
+        }
         stock = await tx.stockLevel.update({
           where: { id: again[0].id },
           data: { quantity: retryAfter, lastMovementAt: new Date() },
@@ -86,7 +103,7 @@ export async function applyStockChange(
             quantity: delta,
             quantityBefore: before,
             quantityAfter: retryAfter,
-            reason: input.reason,
+            reason,
             referenceType: input.referenceType,
             referenceId: input.referenceId,
           },
@@ -107,7 +124,7 @@ export async function applyStockChange(
       quantity: delta,
       quantityBefore: before,
       quantityAfter: after,
-      reason: input.reason,
+      reason,
       referenceType: input.referenceType,
       referenceId: input.referenceId,
     },

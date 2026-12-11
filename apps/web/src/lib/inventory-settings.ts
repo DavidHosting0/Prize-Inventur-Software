@@ -68,6 +68,10 @@ export function parseInventorySettings(
       typeof row.showMlAlongsideBottles === "boolean"
         ? row.showMlAlongsideBottles
         : DEFAULT_INVENTORY_SETTINGS.showMlAlongsideBottles,
+    blindCount:
+      typeof row.blindCount === "boolean"
+        ? row.blindCount
+        : DEFAULT_INVENTORY_SETTINGS.blindCount,
   };
 }
 

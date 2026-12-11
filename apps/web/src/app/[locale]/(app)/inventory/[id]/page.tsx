@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useSession } from "next-auth/react";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ScanBarcode, CheckCircle2, ClipboardCheck, RotateCcw } from "lucide-react";
+import { ScanBarcode, CheckCircle2, ClipboardCheck, RotateCcw, XCircle } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Badge, Button, Input, cn } from "@prize/ui";
 import { formatMoney, toNumber } from "@/lib/money";
@@ -21,6 +21,7 @@ import {
 import { resolveBarcode } from "@/lib/barcode-client";
 import { mlToBottleInput } from "@/lib/liquid-stock-format";
 import {
+  ADMIN_ROLE_CODES,
   DEFAULT_INVENTORY_SETTINGS,
   type InventorySettingsJson,
 } from "@prize/types";
@@ -34,7 +35,8 @@ type CountProduct = {
 type CountItem = {
   id: string;
   productId: string;
-  systemQty: string;
+  /** Null for blind counters while the count is open. */
+  systemQty: string | null;
   countedQty: string | null;
   difference: string | null;
   valueDiff: string | null;
@@ -52,9 +54,10 @@ function displayQty(ml: number, product: CountProduct): number {
 
 function mapError(
   code: string,
-  t: (key: "errors.UNCOUNTED_ITEMS_REMAIN" | "errors.REVIEW_REQUIRED" | "errors.COUNT_NOT_IN_PROGRESS" | "errors.COUNT_NOT_IN_REVIEW" | "errors.COUNT_ALREADY_CLOSED" | "errors.COUNT_NOT_FOUND" | "errors.COUNT_NOT_EDITABLE") => string
+  t: (key: "errors.UNCOUNTED_ITEMS_REMAIN" | "errors.REVIEW_REQUIRED" | "errors.COUNT_NOT_IN_PROGRESS" | "errors.COUNT_NOT_IN_REVIEW" | "errors.COUNT_ALREADY_CLOSED" | "errors.COUNT_NOT_FOUND" | "errors.COUNT_NOT_EDITABLE" | "errors.INVALID_QUANTITY") => string
 ): string {
   const known = new Set([
+    "INVALID_QUANTITY",
     "UNCOUNTED_ITEMS_REMAIN",
     "REVIEW_REQUIRED",
     "COUNT_NOT_IN_PROGRESS",
@@ -82,6 +85,10 @@ export default function InventoryDetailPage() {
   const canCreate =
     session?.user?.roleCode === "ADMIN" ||
     (session?.user?.permissions ?? []).includes("products.create");
+  const canManage =
+    (ADMIN_ROLE_CODES as readonly string[]).includes(
+      session?.user?.roleCode ?? ""
+    ) || (session?.user?.permissions ?? []).includes("inventory.close");
 
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +99,8 @@ export default function InventoryDetailPage() {
     productId: string;
     name: string;
     barcode: string | null;
-    systemQty: number;
+    /** Null in a blind count. */
+    systemQty: number | null;
     trackLiquid: boolean;
     bottleContentMl: number | null;
   } | null>(null);
@@ -109,6 +117,7 @@ export default function InventoryDetailPage() {
 
   const settings: InventorySettingsJson =
     count?.inventorySettings ?? DEFAULT_INVENTORY_SETTINGS;
+  const blind = Boolean(count?.blind);
 
   const countMutation = useMutation({
     mutationFn: async (input: { productId: string; countedQty: number }) => {
@@ -128,7 +137,7 @@ export default function InventoryDetailPage() {
   });
 
   const actionMutation = useMutation({
-    mutationFn: async (action: "review" | "reopen" | "close") => {
+    mutationFn: async (action: "review" | "reopen" | "close" | "cancel") => {
       const res = await fetch(`/api/v1/inventory-counts/${params.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -187,16 +196,20 @@ export default function InventoryDetailPage() {
     const trackLiquid = Boolean(item.product.trackLiquid);
     const bottleContentMl =
       toNumber(item.product.bottleContentMl ?? 0) || null;
-    const systemMl = toNumber(item.systemQty);
-    const countedMl =
-      item.countedQty != null ? toNumber(item.countedQty) : systemMl;
+    // Never start from the book quantity: an untouched "save" must not
+    // confirm the book stock. Start from the last count, else 0.
+    const countedMl = item.countedQty != null ? toNumber(item.countedQty) : 0;
+    const systemMl = item.systemQty != null ? toNumber(item.systemQty) : null;
     setCurrent({
       productId: item.productId,
       name: item.product.name,
       barcode: null,
-      systemQty: trackLiquid
-        ? mlToBottleInput(systemMl, bottleContentMl)
-        : systemMl,
+      systemQty:
+        systemMl == null
+          ? null
+          : trackLiquid
+            ? mlToBottleInput(systemMl, bottleContentMl)
+            : systemMl,
       trackLiquid,
       bottleContentMl,
     });
@@ -236,18 +249,25 @@ export default function InventoryDetailPage() {
       toNumber(
         product.bottleContentMl ?? item?.product?.bottleContentMl ?? 0
       ) || null;
-    const systemMl = item
-      ? toNumber(item.systemQty)
-      : toNumber(product.stockLevels?.[0]?.quantity ?? 0);
+    const systemMl = blind
+      ? null
+      : item
+        ? item.systemQty != null
+          ? toNumber(item.systemQty)
+          : null
+        : toNumber(product.stockLevels?.[0]?.quantity ?? 0);
     const countedMl =
-      item?.countedQty != null ? toNumber(item.countedQty) : systemMl;
+      item?.countedQty != null ? toNumber(item.countedQty) : 0;
     setCurrent({
       productId: product.id,
       name: product.name,
       barcode: product.barcode ?? product.ean ?? null,
-      systemQty: trackLiquid
-        ? mlToBottleInput(systemMl, bottleContentMl)
-        : systemMl,
+      systemQty:
+        systemMl == null
+          ? null
+          : trackLiquid
+            ? mlToBottleInput(systemMl, bottleContentMl)
+            : systemMl,
       trackLiquid,
       bottleContentMl,
     });
@@ -268,17 +288,33 @@ export default function InventoryDetailPage() {
   }
 
   const closed = count.status === "CLOSED";
+  const cancelled = count.status === "CANCELLED";
   const inReview = count.status === "REVIEW";
-  const canEdit = !closed;
+  const canEdit = !closed && !cancelled;
 
   const headerActions = (
     <>
       <HotelLink href={`/inventory/${params.id}/scanner`}>
-        <Button size="sm" variant="secondary" disabled={closed}>
+        <Button size="sm" variant="secondary" disabled={!canEdit}>
           <ScanBarcode className="h-4 w-4" />
           {t("scannerMode")}
         </Button>
       </HotelLink>
+      {canEdit && canManage ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={actionMutation.isPending}
+          onClick={() => {
+            if (confirm(t("cancelCountConfirm"))) {
+              actionMutation.mutate("cancel");
+            }
+          }}
+        >
+          <XCircle className="h-4 w-4" />
+          {t("cancelCount")}
+        </Button>
+      ) : null}
       {count.status === "IN_PROGRESS" || count.status === "DRAFT" ? (
         <Button
           size="sm"
@@ -301,22 +337,25 @@ export default function InventoryDetailPage() {
             <RotateCcw className="h-4 w-4" />
             {t("reopenCount")}
           </Button>
-          <Button
-            size="sm"
-            variant="success"
-            disabled={actionMutation.isPending}
-            onClick={() => {
-              if (confirm(t("closeCount") + "?")) {
-                actionMutation.mutate("close");
-              }
-            }}
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            {t("closeCount")}
-          </Button>
+          {canManage ? (
+            <Button
+              size="sm"
+              variant="success"
+              disabled={actionMutation.isPending}
+              onClick={() => {
+                if (confirm(t("closeCount") + "?")) {
+                  actionMutation.mutate("close");
+                }
+              }}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {t("closeCount")}
+            </Button>
+          ) : null}
         </>
       ) : null}
-      {!settings.requireReviewBeforeClose &&
+      {canManage &&
+      !settings.requireReviewBeforeClose &&
       (count.status === "IN_PROGRESS" || count.status === "DRAFT") ? (
         <Button
           size="sm"
@@ -342,7 +381,8 @@ export default function InventoryDetailPage() {
     </>
   );
 
-  const difference = current ? qty - current.systemQty : null;
+  const difference =
+    current && current.systemQty != null ? qty - current.systemQty : null;
 
   return (
     <AppShell
@@ -354,7 +394,12 @@ export default function InventoryDetailPage() {
       ]}
       actions={headerActions}
     >
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+      <div
+        className={cn(
+          "mb-4 grid gap-3",
+          blind ? "sm:grid-cols-2" : "sm:grid-cols-4"
+        )}
+      >
         <Kpi
           label={t("kpiProgress")}
           value={`${stats.pct}%`}
@@ -364,13 +409,23 @@ export default function InventoryDetailPage() {
           })}
         />
         <Kpi label={t("kpiUncounted")} value={String(stats.uncounted)} />
-        <Kpi label={t("kpiDiffs")} value={String(stats.diffs)} />
-        <Kpi
-          label={t("kpiValueDiff")}
-          value={formatMoney(stats.valueDiffSum, currency, locale)}
-        />
+        {blind ? null : (
+          <>
+            <Kpi label={t("kpiDiffs")} value={String(stats.diffs)} />
+            <Kpi
+              label={t("kpiValueDiff")}
+              value={formatMoney(stats.valueDiffSum, currency, locale)}
+            />
+          </>
+        )}
       </div>
 
+      {blind ? (
+        <InlineAlert tone="info">{t("blindHint")}</InlineAlert>
+      ) : null}
+      {cancelled ? (
+        <InlineAlert tone="warning">{t("cancelledHint")}</InlineAlert>
+      ) : null}
       {error ? <InlineAlert>{error}</InlineAlert> : null}
 
       {canEdit ? (
@@ -378,7 +433,7 @@ export default function InventoryDetailPage() {
           <HardwareBarcodeInput
             onScan={onScan}
             placeholder={tb("scanOrType")}
-            disabled={closed}
+            disabled={!canEdit}
           />
         </div>
       ) : null}
@@ -440,7 +495,9 @@ export default function InventoryDetailPage() {
                 ["all", t("tabAll"), stats.total],
                 ["diffs", t("tabDiffs"), stats.diffs],
               ] as const
-            ).map(([key, label, n]) => (
+            )
+              .filter(([key]) => !(blind && key === "diffs"))
+              .map(([key, label, n]) => (
               <button
                 key={key}
                 type="button"
@@ -472,18 +529,18 @@ export default function InventoryDetailPage() {
             <thead>
               <tr>
                 <th>{tc("product")}</th>
-                <th>{t("systemQty")}</th>
+                {blind ? null : <th>{t("systemQty")}</th>}
                 <th>{t("counted")}</th>
-                <th>{t("difference")}</th>
-                <th>{t("valueDiff")}</th>
+                {blind ? null : <th>{t("difference")}</th>}
+                {blind ? null : <th>{t("valueDiff")}</th>}
               </tr>
             </thead>
             <tbody>
               {items.map((item) => {
-                const systemDisplay = displayQty(
-                  toNumber(item.systemQty),
-                  item.product
-                );
+                const systemDisplay =
+                  item.systemQty != null
+                    ? displayQty(toNumber(item.systemQty), item.product)
+                    : null;
                 const countedDisplay =
                   item.countedQty != null
                     ? displayQty(toNumber(item.countedQty), item.product)
@@ -506,28 +563,34 @@ export default function InventoryDetailPage() {
                         </span>
                       ) : null}
                     </td>
-                    <td className="tabular-nums">{systemDisplay}</td>
+                    {blind ? null : (
+                      <td className="tabular-nums">{systemDisplay ?? "—"}</td>
+                    )}
                     <td className="tabular-nums">
                       {countedDisplay != null ? countedDisplay : "—"}
                     </td>
-                    <td
-                      className={cn(
-                        "tabular-nums",
-                        item.difference != null &&
-                          Number(item.difference) !== 0
-                          ? "text-[var(--warning)]"
-                          : undefined
-                      )}
-                    >
-                      {item.difference != null
-                        ? displayQty(toNumber(item.difference), item.product)
-                        : "—"}
-                    </td>
-                    <td className="tabular-nums">
-                      {item.valueDiff != null
-                        ? formatMoney(toNumber(item.valueDiff), currency, locale)
-                        : "—"}
-                    </td>
+                    {blind ? null : (
+                      <td
+                        className={cn(
+                          "tabular-nums",
+                          item.difference != null &&
+                            Number(item.difference) !== 0
+                            ? "text-[var(--warning)]"
+                            : undefined
+                        )}
+                      >
+                        {item.difference != null
+                          ? displayQty(toNumber(item.difference), item.product)
+                          : "—"}
+                      </td>
+                    )}
+                    {blind ? null : (
+                      <td className="tabular-nums">
+                        {item.valueDiff != null
+                          ? formatMoney(toNumber(item.valueDiff), currency, locale)
+                          : "—"}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

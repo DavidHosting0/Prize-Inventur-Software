@@ -543,16 +543,3 @@ export async function searchLagerProducts(user: SessionUser, q?: string) {
     vatRate: p.vatRate.toString(),
   }));
 }
-
-export function computeRecipeCost(
-  items: {
-    quantity: Prisma.Decimal | number | string;
-    product: { purchasePrice: Prisma.Decimal | number | string };
-  }[]
-) {
-  let total = d(0);
-  for (const item of items) {
-    total = total.add(d(item.quantity).mul(d(item.product.purchasePrice)));
-  }
-  return total;
-}

@@ -4,7 +4,28 @@ import { prisma } from "./db";
 import { writeAuditLog } from "./audit";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
-import { recipeLineCost } from "./liquid-stock";
+import {
+  isRecipeUnitCompatible,
+  recipeLineCost,
+  recipeQtyToStockUnits,
+} from "./liquid-stock";
+
+/**
+ * Reject recipe lines whose unit cannot be booked against the product
+ * (e.g. grams on a product counted in pieces).
+ */
+function assertRecipeUnits(
+  products: Array<Parameters<typeof isRecipeUnitCompatible>[0] & { id: string }>,
+  items: { productId: string; unit: Unit }[]
+) {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  for (const item of items) {
+    const product = byId.get(item.productId);
+    if (product && !isRecipeUnitCompatible(product, item.unit)) {
+      throw new Error("RECIPE_UNIT_MISMATCH");
+    }
+  }
+}
 
 export async function createRecipe(
   user: SessionUser,
@@ -22,6 +43,7 @@ export async function createRecipe(
     where: { hotelId: user.hotelId, id: { in: productIds } },
   });
   if (products.length !== productIds.length) throw new Error("PRODUCT_NOT_FOUND");
+  assertRecipeUnits(products, input.items);
 
   const instructions =
     input.instructions == null
@@ -81,6 +103,7 @@ export async function versionRecipe(
     where: { hotelId: user.hotelId, id: { in: productIds } },
   });
   if (products.length !== productIds.length) throw new Error("PRODUCT_NOT_FOUND");
+  assertRecipeUnits(products, input.items);
 
   return prisma.$transaction(async (tx) => {
     await tx.recipe.update({
@@ -108,6 +131,8 @@ export async function versionRecipe(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "recipe.version",
@@ -133,13 +158,17 @@ export async function theoreticalConsumption(
   });
   if (!recipe) throw new Error("RECIPE_NOT_FOUND");
 
+  // Quantity in the recipe's unit, stock quantity in the product's stock unit
+  // (ml for liquids), cost from the converted quantity.
   return recipe.items.map((item) => ({
     productId: item.productId,
     name: item.product.name,
     unit: item.unit,
     quantity: Number(item.quantity) * servings,
-    cost:
-      Number(item.quantity) * servings * Number(item.product.purchasePrice),
+    stockQuantity:
+      Number(recipeQtyToStockUnits(item.product, item.quantity, item.unit)) *
+      servings,
+    cost: recipeLineCost(item.product, item.quantity, item.unit) * servings,
   }));
 }
 
@@ -166,6 +195,7 @@ export async function updateRecipeInPlace(
       where: { hotelId: user.hotelId, id: { in: productIds } },
     });
     if (products.length !== productIds.length) throw new Error("PRODUCT_NOT_FOUND");
+    assertRecipeUnits(products, input.items);
   }
 
   const instructions =
@@ -255,6 +285,7 @@ export async function recipeCostSummary(hotelId: string, recipeId: string) {
           trackLiquid: i.product.trackLiquid,
           bottleContentMl: i.product.bottleContentMl,
           purchasePrice: i.product.purchasePrice,
+          unit: i.product.unit,
         },
         i.quantity,
         i.unit

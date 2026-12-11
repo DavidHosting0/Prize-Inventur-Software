@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { applyStockChange } from "./stock";
+import { bottlesToMl } from "./liquid-stock";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
 import { getCentralWarehouse } from "./warehouse";
@@ -47,7 +48,8 @@ export async function recordMinibarConsumption(
       productId: product.id,
       warehouseId: warehouse.id,
       userId: user.id,
-      delta: qty.neg(),
+      // Entered in bottles/pieces; liquid stock is kept in ml.
+      delta: bottlesToMl(product, qty).neg(),
       type: "SALE",
       reason: `Minibar room ${input.roomNumber} (reference only, no folio)`,
       referenceType: "MinibarRecord",
@@ -56,6 +58,8 @@ export async function recordMinibarConsumption(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "minibar.consume",

@@ -18,6 +18,7 @@ import { KeyboardTable } from "@/components/keyboard-table";
 import { DataTablePanel } from "@/components/data-table-panel";
 import { StockDetailPanel } from "@/components/stock-detail-panel";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { stockValue as stockValueOf } from "@/lib/liquid-stock-format";
 
 type StockStatus = "all" | "critical" | "low" | "ok";
 
@@ -36,6 +37,8 @@ type StockRow = {
     optimalStock: string;
     maxStock: string;
     purchasePrice: string;
+    trackLiquid?: boolean;
+    bottleContentMl?: string | null;
     isActive: boolean;
     category: { name: string } | null;
     supplier: { name: string } | null;
@@ -142,7 +145,7 @@ export default function WarehousePage() {
     for (const s of items) {
       const qty = toNumber(s.quantity);
       const min = toNumber(s.product.minStock);
-      stockValue += qty * toNumber(s.product.purchasePrice);
+      stockValue += stockValueOf(qty, s.product);
       const tone = stockTone(qty, min);
       if (tone === "danger") critical += 1;
       else if (tone === "warning") belowMin += 1;
@@ -333,7 +336,7 @@ export default function WarehousePage() {
                 const min = toNumber(s.product.minStock);
                 const optimal = toNumber(s.product.optimalStock);
                 const max = toNumber(s.product.maxStock);
-                const value = qty * toNumber(s.product.purchasePrice);
+                const value = stockValueOf(qty, s.product);
                 const tone = stockTone(qty, min);
                 const selected = selectedProductId === s.productId;
                 const statusLabel =

@@ -8,8 +8,11 @@ import {
 import { requireHotelContext } from "@/lib/tenant";
 import { inventoryCountItemSchema } from "@prize/validators";
 import {
+  cancelInventoryCount,
   closeInventoryCount,
   countInventoryItem,
+  isBlindCounter,
+  maskCountItem,
   reopenInventoryCount,
   submitInventoryForReview,
 } from "@/lib/inventory";
@@ -41,7 +44,14 @@ export async function GET(
       getHotelInventorySettings(hotelId),
     ]);
     if (!count) return jsonError("Not found", 404);
-    return NextResponse.json({ ...count, inventorySettings });
+
+    const blind = isBlindCounter(user, inventorySettings, count.status);
+    return NextResponse.json({
+      ...count,
+      items: blind ? count.items.map(maskCountItem) : count.items,
+      blind,
+      inventorySettings,
+    });
   } catch (e) {
     if (isNextResponse(e)) return e;
     return jsonError("Server error", 500);
@@ -55,7 +65,7 @@ export async function POST(
   try {
     const user = await getSessionUser();
     if (!user) return jsonError("Unauthorized", 401);
-    await requireHotelContext(user);
+    const { hotelId } = await requireHotelContext(user);
     const { id } = await ctx.params;
     const body = await req.json();
     const action = body.action as string;
@@ -70,25 +80,34 @@ export async function POST(
         parsed.data.productId,
         parsed.data.countedQty
       );
-      return NextResponse.json(item);
+      const settings = await getHotelInventorySettings(hotelId);
+      // The count is open while lines are recorded.
+      const blind = isBlindCounter(user, settings, "IN_PROGRESS");
+      return NextResponse.json(blind ? maskCountItem(item) : item);
     }
 
     if (action === "review") {
       assertPermission(user, "inventory.edit");
       const count = await submitInventoryForReview(user, id);
-      return NextResponse.json(count);
+      return NextResponse.json({ id: count.id, status: count.status });
     }
 
     if (action === "reopen") {
       assertPermission(user, "inventory.edit");
       const count = await reopenInventoryCount(user, id);
-      return NextResponse.json(count);
+      return NextResponse.json({ id: count.id, status: count.status });
     }
 
     if (action === "close") {
       assertPermission(user, "inventory.close");
       const count = await closeInventoryCount(user, id);
       return NextResponse.json(count);
+    }
+
+    if (action === "cancel") {
+      assertPermission(user, "inventory.close");
+      const count = await cancelInventoryCount(user, id);
+      return NextResponse.json({ id: count.id, status: count.status });
     }
 
     return jsonError("Unknown action", 400);

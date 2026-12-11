@@ -113,7 +113,9 @@
       "groupApiConfig": "API-Konfiguration",
       "groupSettings": "Systemeinstellungen",
       "groupAuditLogs": "Audit-Protokoll"
-    }
+    },
+    "demoBadge": "Demo",
+    "demoHint": "Demo-Seite mit festen Beispieldaten, nicht mit den Daten Ihres Hotels"
   },
   "shortcuts": {
     "title": "Tastaturkürzel",
@@ -440,7 +442,8 @@
       "COUNT_NOT_IN_REVIEW": "Inventur ist nicht in Prüfung.",
       "COUNT_ALREADY_CLOSED": "Inventur ist bereits abgeschlossen.",
       "COUNT_NOT_FOUND": "Inventur nicht gefunden.",
-      "COUNT_NOT_EDITABLE": "Inventur kann nicht bearbeitet werden."
+      "COUNT_NOT_EDITABLE": "Inventur kann nicht bearbeitet werden.",
+      "INVALID_QUANTITY": "Die Menge muss 0 oder größer sein."
     },
     "stats": {
       "active": "Offen / in Arbeit",
@@ -454,7 +457,11 @@
       "REVIEW": "Prüfung",
       "CLOSED": "Abgeschlossen",
       "CANCELLED": "Storniert"
-    }
+    },
+    "cancelCount": "Inventur stornieren",
+    "cancelCountConfirm": "Inventur stornieren? Der Bestand bleibt unverändert, die Zählungen werden verworfen.",
+    "cancelledHint": "Diese Inventur wurde storniert. Der Bestand wurde nicht verändert.",
+    "blindHint": "Blindzählung: Zählen Sie, was physisch vorhanden ist. Systemmenge und Differenzen sieht erst die prüfende Person."
   },
   "goodsReceipt": {
     "title": "Wareneingang",
@@ -719,7 +726,9 @@
       "removePreset": "Preset entfernen",
       "save": "Inventur-Einstellungen speichern",
       "reset": "Standard wiederherstellen",
-      "singleWarehouseNote": "Alle Artikel liegen softwareseitig in einem zentralen Lager. Inventuren zählen immer dagegen."
+      "singleWarehouseNote": "Alle Artikel liegen softwareseitig in einem zentralen Lager. Inventuren zählen immer dagegen.",
+      "blindCount": "Blindzählung",
+      "blindCountHint": "Zählende sehen weder Systemmenge noch Differenz, solange die Inventur offen ist. Nur wer Inventuren abschließen darf, sieht sie."
     }
   },
   "notifications": {
@@ -858,7 +867,8 @@
     "when": "Zeitpunkt",
     "action": "Aktion",
     "entity": "Entität",
-    "user": "Benutzer"
+    "user": "Benutzer",
+    "mixedCurrencies": "Die Hotels rechnen in verschiedenen Währungen ({currencies}). Ohne Wechselkurse werden keine Konzernsummen gebildet; die Werte stehen pro Hotel in der Tabelle."
   },
   "posConfig": {
     "title": "Kassenkonfigurator",
@@ -1282,6 +1292,11 @@
         "priority": "Prio",
         "status": "Status"
       }
+    },
+    "demoBanner": {
+      "title": "Demo mit Beispieldaten.",
+      "text": "Diese Seite zeigt feste Beispielwerte zur Vorschau. Die Zahlen stammen nicht aus Ihrem Hotel oder Konzern und eignen sich nicht für Entscheidungen oder Berichte.",
+      "actionDisabled": "In der Demo nicht verfügbar"
     }
   }
 }

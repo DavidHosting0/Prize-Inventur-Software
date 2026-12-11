@@ -30,8 +30,9 @@ type InventoryCountRow = {
   progress?: {
     itemCount: number;
     countedCount: number;
-    diffCount: number;
-    valueDiffSum: number;
+    /** Null while the count is open for blind counters. */
+    diffCount: number | null;
+    valueDiffSum: number | null;
   };
 };
 
@@ -198,9 +199,11 @@ export default function InventoryPage() {
                   counted: c.progress?.countedCount ?? 0,
                   total: c.progress?.itemCount ?? c._count?.items ?? 0,
                 })}
-                diffLabel={t("diffLabel", {
-                  count: c.progress?.diffCount ?? 0,
-                })}
+                diffLabel={
+                  c.progress?.diffCount == null
+                    ? null
+                    : t("diffLabel", { count: c.progress.diffCount })
+                }
                 staleLabel={t("staleWarning", { days: staleOpenDays })}
                 onOpen={() => navigateAppPath(`/inventory/${c.id}`)}
               />
@@ -397,7 +400,8 @@ function ActiveCountCard({
   startedLabel: string;
   staleOpenDays: number;
   progressLabel: string;
-  diffLabel: string;
+  /** Null for blind counters: variances stay hidden while counting. */
+  diffLabel: string | null;
   staleLabel: string;
   onOpen: () => void;
 }) {
@@ -431,8 +435,12 @@ function ActiveCountCard({
               <span className="inline-flex items-center gap-1.5">
                 <ClipboardList className="h-3.5 w-3.5 text-[var(--text-dim)]" />
                 {progressLabel}
-                <span className="text-[var(--border)]">·</span>
-                {diffLabel}
+                {diffLabel != null ? (
+                  <>
+                    <span className="text-[var(--border)]">·</span>
+                    {diffLabel}
+                  </>
+                ) : null}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CalendarClock className="h-3.5 w-3.5 text-[var(--text-dim)]" />

@@ -284,6 +284,8 @@ export async function createPendingSale(user: SessionUser, input: CreateSaleInpu
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.create",
@@ -332,6 +334,7 @@ async function applySaleStock(
                   id: true,
                   trackLiquid: true,
                   bottleContentMl: true,
+                  unit: true,
                 },
               },
             },
@@ -451,6 +454,8 @@ export async function paySale(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.pay",
@@ -494,6 +499,8 @@ export async function cancelSale(user: SessionUser, saleId: string) {
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.cancel",
@@ -552,6 +559,8 @@ export async function refundSale(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.refund",

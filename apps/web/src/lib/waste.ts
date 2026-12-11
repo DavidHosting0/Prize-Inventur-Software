@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { applyStockChange } from "./stock";
+import { bottlesToMl } from "./liquid-stock";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
 import { getCentralWarehouse } from "./warehouse";
@@ -34,9 +35,12 @@ export async function recordWaste(
   const warehouse = await getCentralWarehouse(user.hotelId);
   void input.warehouseId;
 
+  // Entered in sale units (bottles for liquids), priced per unit; the stock
+  // itself is kept in stock units (ml for liquids).
   const qty = new Prisma.Decimal(input.quantity);
   if (qty.lte(0)) throw new Error("INVALID_QUANTITY");
   const costValue = qty.mul(product.purchasePrice);
+  const stockQty = bottlesToMl(product, qty);
 
   return prisma.$transaction(async (tx) => {
     const waste = await tx.waste.create({
@@ -54,7 +58,7 @@ export async function recordWaste(
       productId: product.id,
       warehouseId: warehouse.id,
       userId: user.id,
-      delta: qty.neg(),
+      delta: stockQty.neg(),
       type: "WASTE",
       reason: `Food waste: ${input.reason}`,
       referenceType: "Waste",
@@ -63,6 +67,8 @@ export async function recordWaste(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "waste.create",

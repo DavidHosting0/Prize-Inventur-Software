@@ -7,6 +7,7 @@ import {
 } from "@/lib/api";
 import { getAccessibleHotelIds, requireGroupAccount } from "@/lib/tenant";
 import { prisma } from "@/lib/db";
+import { stockUnitsValue } from "@/lib/liquid-stock";
 import { startOfDay, startOfMonth, startOfWeek, subDays } from "date-fns";
 
 export async function GET() {
@@ -92,6 +93,8 @@ export async function GET() {
               id: true,
               name: true,
               purchasePrice: true,
+              trackLiquid: true,
+              bottleContentMl: true,
               minStock: true,
               hotelId: true,
             },
@@ -104,9 +107,10 @@ export async function GET() {
           status: { in: ["DRAFT", "SUBMITTED", "ORDERED"] },
         },
       }),
+      // Waste in money: quantities of kg, pieces and bottles cannot be added.
       prisma.waste.aggregate({
         where: { hotelId: { in: hotelIds }, createdAt: { gte: month } },
-        _sum: { quantity: true },
+        _sum: { costValue: true },
       }),
       prisma.sale.findMany({
         where: { ...paid, paidAt: { gte: seriesStart } },
@@ -125,7 +129,7 @@ export async function GET() {
 
     for (const row of stockLevels) {
       const hid = row.warehouse.hotelId;
-      const val = Number(row.quantity) * Number(row.product.purchasePrice);
+      const val = Number(stockUnitsValue(row.product, row.quantity));
       stockValue += val;
       stockByHotel.set(hid, (stockByHotel.get(hid) ?? 0) + val);
 
@@ -177,10 +181,10 @@ export async function GET() {
     const wasteByHotel = await prisma.waste.groupBy({
       by: ["hotelId"],
       where: { hotelId: { in: hotelIds }, createdAt: { gte: month } },
-      _sum: { quantity: true },
+      _sum: { costValue: true },
     });
     const wasteMap = new Map(
-      wasteByHotel.map((w) => [w.hotelId, Number(w._sum.quantity ?? 0)])
+      wasteByHotel.map((w) => [w.hotelId, Number(w._sum.costValue ?? 0)])
     );
 
     const byDay = new Map<string, number>();
@@ -217,24 +221,31 @@ export async function GET() {
         revenue: h.revenueMonth,
       }));
 
+    // Amounts in different currencies cannot be added up without exchange
+    // rates: then the group totals stay empty and only per-hotel figures count.
+    const currencies = [...new Set(hotels.map((h) => h.currency))];
+    const currency = currencies.length === 1 ? currencies[0]! : null;
+    const money = (value: number) => (currency ? value : null);
+
     return NextResponse.json({
       organizationId: user.organizationId,
       hotels: hotels.length,
+      currency,
+      currencies,
       totals: {
-        revenueToday: Number(todayAgg._sum.total ?? 0),
-        revenueWeek: Number(weekAgg._sum.total ?? 0),
-        revenueMonth: Number(monthAgg._sum.total ?? 0),
+        revenueToday: money(Number(todayAgg._sum.total ?? 0)),
+        revenueWeek: money(Number(weekAgg._sum.total ?? 0)),
+        revenueMonth: money(Number(monthAgg._sum.total ?? 0)),
         salesToday: todayAgg._count,
-        stockValue,
+        stockValue: money(stockValue),
         openOrders,
-        wasteMonth: Number(wasteAgg._sum.quantity ?? 0),
+        wasteMonth: money(Number(wasteAgg._sum.costValue ?? 0)),
         criticalStock,
       },
       byHotel,
-      revenueSeries: [...byDay.entries()].map(([date, amount]) => ({
-        date,
-        amount,
-      })),
+      revenueSeries: currency
+        ? [...byDay.entries()].map(([date, amount]) => ({ date, amount }))
+        : [],
       topHotels,
       criticalProducts,
     });

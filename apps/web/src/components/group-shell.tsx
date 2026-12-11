@@ -162,6 +162,14 @@ function GroupShellChrome({
                           <span className="flex-1 truncate">
                             {t(`items.${item.labelKey}`)}
                           </span>
+                          {item.demo ? (
+                            <span
+                              className="rounded border border-[var(--warning)]/40 px-1 text-[10px] font-semibold uppercase leading-4 text-[var(--warning)]"
+                              title={t("demoHint")}
+                            >
+                              {t("demoBadge")}
+                            </span>
+                          ) : null}
                           {item.alt ? (
                             <span className="kbd opacity-50">{item.alt}</span>
                           ) : null}

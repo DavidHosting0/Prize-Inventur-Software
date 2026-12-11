@@ -6,6 +6,7 @@ import { AppShell } from "@/components/app-shell";
 import { GroupShell } from "@/components/group-shell";
 import { Badge, Button, KpiCard } from "@prize/ui";
 import { DataTablePanel } from "@/components/data-table-panel";
+import { InlineAlert } from "@/components/inline-alert";
 import { formatMoney } from "@/lib/money";
 import {
   DEMO_MODULES,
@@ -57,11 +58,20 @@ export function DemoModuleView({ id }: { id: DemoModuleId }) {
       subtitle={t(`${id}.subtitle`)}
       breadcrumbs={[{ label: tn(`items.${mod.navItemKey}`) }]}
       actions={
-        <Button size="sm" variant="secondary" type="button">
+        <Button
+          size="sm"
+          variant="secondary"
+          type="button"
+          disabled
+          title={t("demoBanner.actionDisabled")}
+        >
           {t(`actions.${mod.actionKey}`)}
         </Button>
       }
     >
+      <InlineAlert tone="warning" className="mb-4">
+        <strong>{t("demoBanner.title")}</strong> {t("demoBanner.text")}
+      </InlineAlert>
       <div className="mb-4 grid grid-cols-2 gap-3 desktop:grid-cols-4">
         {mod.kpis.map((kpi) => (
           <KpiCard

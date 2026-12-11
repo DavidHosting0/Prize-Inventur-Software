@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Input, Label } from "@prize/ui";
 import { formatMoney, toNumber } from "@/lib/money";
+import { stockValue } from "@/lib/liquid-stock-format";
 import { Link } from "@/i18n/navigation";
 import { InlineAlert } from "@/components/inline-alert";
 
@@ -213,7 +214,7 @@ export function StockDetailPanel({
   const min = toNumber(product?.minStock ?? 0);
   const optimal = toNumber(product?.optimalStock ?? 0);
   const max = toNumber(product?.maxStock ?? 0);
-  const value = qty * toNumber(product?.purchasePrice ?? 0);
+  const value = product ? stockValue(qty, product) : 0;
 
   const statusTone = useMemo(() => {
     if (min > 0 && qty < min * 0.5) return "danger" as const;

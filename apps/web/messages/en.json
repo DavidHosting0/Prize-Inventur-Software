@@ -113,7 +113,9 @@
       "groupApiConfig": "API Configuration",
       "groupSettings": "System Settings",
       "groupAuditLogs": "Audit Logs"
-    }
+    },
+    "demoBadge": "Demo",
+    "demoHint": "Demo page with fixed sample data, not your hotel's data"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -440,7 +442,8 @@
       "COUNT_NOT_IN_REVIEW": "Count is not in review.",
       "COUNT_ALREADY_CLOSED": "Count is already closed.",
       "COUNT_NOT_FOUND": "Count not found.",
-      "COUNT_NOT_EDITABLE": "Count cannot be edited."
+      "COUNT_NOT_EDITABLE": "Count cannot be edited.",
+      "INVALID_QUANTITY": "The quantity must be 0 or more."
     },
     "stats": {
       "active": "Open / in progress",
@@ -454,7 +457,11 @@
       "REVIEW": "Review",
       "CLOSED": "Closed",
       "CANCELLED": "Cancelled"
-    }
+    },
+    "cancelCount": "Cancel count",
+    "cancelCountConfirm": "Cancel this count? Stock stays unchanged and the counted lines are discarded.",
+    "cancelledHint": "This count was cancelled. Stock was not changed.",
+    "blindHint": "Blind count: count what is physically there. Only the reviewer sees system quantities and variances."
   },
   "goodsReceipt": {
     "title": "Goods receipt",
@@ -719,7 +726,9 @@
       "removePreset": "Remove preset",
       "save": "Save inventory settings",
       "reset": "Restore defaults",
-      "singleWarehouseNote": "All articles are kept in one central warehouse. Counts always run against it."
+      "singleWarehouseNote": "All articles are kept in one central warehouse. Counts always run against it.",
+      "blindCount": "Blind count",
+      "blindCountHint": "People counting see neither system quantity nor variance while the count is open. Only those allowed to close counts see them."
     }
   },
   "notifications": {
@@ -858,7 +867,8 @@
     "when": "When",
     "action": "Action",
     "entity": "Entity",
-    "user": "User"
+    "user": "User",
+    "mixedCurrencies": "The hotels use different currencies ({currencies}). Without exchange rates no group totals are added up; see the figures per hotel in the table."
   },
   "posConfig": {
     "title": "POS configurator",
@@ -1282,6 +1292,11 @@
         "priority": "Prio",
         "status": "Status"
       }
+    },
+    "demoBanner": {
+      "title": "Demo with sample data.",
+      "text": "This page shows fixed sample values as a preview. The figures do not come from your hotel or group and must not be used for decisions or reports.",
+      "actionDisabled": "Not available in the demo"
     }
   }
 }

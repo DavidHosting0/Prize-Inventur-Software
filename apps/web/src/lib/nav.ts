@@ -35,6 +35,8 @@ export type NavItemDef = {
   go?: string;
   /** Alt+digit when focused in app */
   alt?: string;
+  /** Page shows fixed sample data, not the hotel's own data */
+  demo?: boolean;
 };
 
 export type NavSectionDef = {
@@ -88,8 +90,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         go: "i",
         alt: "4",
       },
-      { href: "/lots", labelKey: "lots", icon: CalendarClock, go: "l" },
-      { href: "/reorder", labelKey: "reorder", icon: PackagePlus, go: "q" },
+      { href: "/lots", labelKey: "lots", icon: CalendarClock, go: "l", demo: true },
+      { href: "/reorder", labelKey: "reorder", icon: PackagePlus, go: "q", demo: true },
     ],
   },
   {
@@ -138,7 +140,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         icon: BookOpen,
         go: "c",
       },
-      { href: "/outlets", labelKey: "outlets", icon: Building2, go: "t" },
+      { href: "/outlets", labelKey: "outlets", icon: Building2, go: "t", demo: true },
     ],
   },
   {
@@ -148,17 +150,17 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/food-waste", labelKey: "foodWaste", icon: Trash2, go: "f" },
       { href: "/breakfast", labelKey: "breakfast", icon: Coffee, go: "b" },
       { href: "/minibar", labelKey: "minibar", icon: BedDouble, go: "m" },
-      { href: "/banquet", labelKey: "banquet", icon: UtensilsCrossed, go: "j" },
-      { href: "/haccp", labelKey: "haccp", icon: ShieldCheck, go: "h" },
+      { href: "/banquet", labelKey: "banquet", icon: UtensilsCrossed, go: "j", demo: true },
+      { href: "/haccp", labelKey: "haccp", icon: ShieldCheck, go: "h", demo: true },
     ],
   },
   {
     id: "analysis",
     titleKey: "sections.analysis",
     items: [
-      { href: "/food-cost", labelKey: "foodCost", icon: Percent, go: "y" },
-      { href: "/variances", labelKey: "variances", icon: GitCompare, go: "v" },
-      { href: "/valuation", labelKey: "valuation", icon: Scale, go: "x" },
+      { href: "/food-cost", labelKey: "foodCost", icon: Percent, go: "y", demo: true },
+      { href: "/variances", labelKey: "variances", icon: GitCompare, go: "v", demo: true },
+      { href: "/valuation", labelKey: "valuation", icon: Scale, go: "x", demo: true },
     ],
   },
   {

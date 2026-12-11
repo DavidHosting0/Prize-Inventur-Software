@@ -82,6 +82,7 @@ const inventorySettingsSchema = z.object({
   liquidStep: z.coerce.number().min(0.01).max(1),
   staleOpenDays: z.coerce.number().int().min(1).max(365),
   showMlAlongsideBottles: z.boolean(),
+  blindCount: z.boolean().optional(),
 });
 
 const patchSchema = z.object({

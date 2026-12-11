@@ -31,6 +31,8 @@ export async function GET(
         barcode: true,
         unit: true,
         purchasePrice: true,
+        trackLiquid: true,
+        bottleContentMl: true,
         salePrice: true,
         minStock: true,
         optimalStock: true,

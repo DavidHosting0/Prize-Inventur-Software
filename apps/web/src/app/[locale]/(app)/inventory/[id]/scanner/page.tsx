@@ -23,7 +23,8 @@ type CurrentProduct = {
   productId: string;
   name: string;
   barcode: string | null;
-  systemQty: number;
+  /** Null in a blind count. */
+  systemQty: number | null;
   trackLiquid: boolean;
   bottleContentMl: number | null;
 };
@@ -55,6 +56,7 @@ export default function InventoryScannerPage() {
 
   const settings: InventorySettingsJson =
     count?.inventorySettings ?? DEFAULT_INVENTORY_SETTINGS;
+  const blind = Boolean(count?.blind);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -80,6 +82,7 @@ export default function InventoryScannerPage() {
       setTimeout(() => setFlash(false), 200);
       refetch();
     },
+    onError: (e: Error) => setError(e.message),
   });
 
   const applyProduct = useCallback(
@@ -94,14 +97,23 @@ export default function InventoryScannerPage() {
         toNumber(
           product.bottleContentMl ?? item?.product?.bottleContentMl ?? 0
         ) || null;
-      const systemMl = item
-        ? toNumber(item.systemQty)
-        : toNumber(product.stockLevels?.[0]?.quantity ?? 0);
+      const systemMl = blind
+        ? null
+        : item
+          ? item.systemQty != null
+            ? toNumber(item.systemQty)
+            : null
+          : toNumber(product.stockLevels?.[0]?.quantity ?? 0);
+      // Never start from the book quantity: an untouched "save" must not
+      // confirm the book stock. Start from the last count, else 0.
       const countedMl =
-        item?.countedQty != null ? toNumber(item.countedQty) : systemMl;
-      const systemQty = trackLiquid
-        ? mlToBottleInput(systemMl, bottleContentMl)
-        : systemMl;
+        item?.countedQty != null ? toNumber(item.countedQty) : 0;
+      const systemQty =
+        systemMl == null
+          ? null
+          : trackLiquid
+            ? mlToBottleInput(systemMl, bottleContentMl)
+            : systemMl;
       const counted = trackLiquid
         ? mlToBottleInput(countedMl, bottleContentMl)
         : countedMl;
@@ -119,7 +131,7 @@ export default function InventoryScannerPage() {
       setFlash(true);
       setTimeout(() => setFlash(false), 200);
     },
-    [count]
+    [count, blind]
   );
 
   const resolveCode = useCallback(
@@ -161,7 +173,8 @@ export default function InventoryScannerPage() {
     })();
   }, [searchParams, count?.id, applyProduct]);
 
-  const difference = current ? qty - current.systemQty : null;
+  const difference =
+    current && current.systemQty != null ? qty - current.systemQty : null;
   const returnTo = `/inventory/${params.id}/scanner`;
 
   return (

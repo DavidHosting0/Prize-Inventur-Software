@@ -1,7 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { applyStockChange } from "./stock";
-import { bottlesToMl } from "./liquid-stock";
+import { bookReceiptLine } from "./costing";
 import { writeAuditLog } from "./audit";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
@@ -114,19 +113,7 @@ export async function confirmGoodsReceipt(user: SessionUser, receiptId: string) 
 
     const receipt = await tx.goodsReceipt.findFirstOrThrow({
       where: { id: receiptId, hotelId: user.hotelId },
-      include: {
-        items: {
-          include: {
-            product: {
-              select: {
-                id: true,
-                trackLiquid: true,
-                bottleContentMl: true,
-              },
-            },
-          },
-        },
-      },
+      include: { items: true },
     });
 
     const warehouse = await getCentralWarehouse(user.hotelId, tx);
@@ -135,31 +122,16 @@ export async function confirmGoodsReceipt(user: SessionUser, receiptId: string) 
       const received = item.qtyDelivered.sub(item.qtyDamaged);
       if (received.lte(0)) continue;
 
-      const stockQty = bottlesToMl(item.product, received);
-
-      await applyStockChange(tx, {
+      await bookReceiptLine(tx, {
         hotelId: user.hotelId,
-        productId: item.productId,
         warehouseId: warehouse.id,
         userId: user.id,
-        delta: stockQty,
-        type: "PURCHASE",
+        supplierId: receipt.supplierId,
+        productId: item.productId,
+        receivedQty: received,
+        receiptPrice: item.purchasePrice,
         reason: `Wareneingang ${receipt.deliveryNoteNo ?? receipt.id}`,
-        referenceType: "GoodsReceipt",
         referenceId: receipt.id,
-      });
-
-      await tx.product.update({
-        where: { id: item.productId },
-        data: { purchasePrice: item.purchasePrice },
-      });
-
-      await tx.supplierProduct.create({
-        data: {
-          supplierId: receipt.supplierId,
-          productId: item.productId,
-          purchasePrice: item.purchasePrice,
-        },
       });
     }
 
@@ -179,6 +151,8 @@ export async function confirmGoodsReceipt(user: SessionUser, receiptId: string) 
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "goodsReceipt.confirm",

@@ -150,11 +150,12 @@ describe("POS config + recipe stock", () => {
       vatRate: 8.1,
     });
 
+    // Coke is a liquid kept in ml (330 ml bottle): 10 bottles.
     await prisma.stockLevel.update({
       where: {
         productId_warehouseId: { productId: ingredientA, warehouseId },
       },
-      data: { quantity: 50 },
+      data: { quantity: 3300 },
     });
     await prisma.stockLevel.update({
       where: {
@@ -183,7 +184,8 @@ describe("POS config + recipe stock", () => {
         productId_warehouseId: { productId: ingredientB, warehouseId },
       },
     });
-    expect(Number(afterA.quantity)).toBe(49);
+    // "1 piece" of a liquid is one whole bottle, not 1 ml.
+    expect(Number(afterA.quantity)).toBe(3300 - 330);
     expect(Number(afterB.quantity)).toBe(48);
 
     const movements = await prisma.inventoryMovement.count({

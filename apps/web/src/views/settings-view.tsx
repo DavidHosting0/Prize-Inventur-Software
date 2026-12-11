@@ -219,6 +219,27 @@ export default function SettingsPage() {
                   <input
                     type="checkbox"
                     className="mt-1"
+                    checked={inv.blindCount}
+                    onChange={(e) =>
+                      setInv((p) => ({
+                        ...p,
+                        blindCount: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>
+                    <span className="font-medium text-[var(--text)]">
+                      {t("inventory.blindCount")}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
+                      {t("inventory.blindCountHint")}
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
                     checked={inv.requireReviewBeforeClose}
                     onChange={(e) =>
                       setInv((p) => ({

@@ -54,14 +54,18 @@ export default function GroupDashboardPage() {
       if (!res.ok) throw new Error("Failed");
       return res.json() as Promise<{
         hotels: number;
+        /** Null when the hotels use different currencies. */
+        currency?: string | null;
+        currencies?: string[];
+        /** Money totals are null when currencies are mixed. */
         totals: {
-          revenueToday: number;
-          revenueWeek: number;
-          revenueMonth: number;
+          revenueToday: number | null;
+          revenueWeek: number | null;
+          revenueMonth: number | null;
           salesToday: number;
-          stockValue: number;
+          stockValue: number | null;
           openOrders: number;
-          wasteMonth: number;
+          wasteMonth: number | null;
           criticalStock: number;
         };
         byHotel: ByHotel[];
@@ -79,7 +83,10 @@ export default function GroupDashboardPage() {
   });
 
   const totals = data?.totals;
-  const currency = data?.byHotel?.[0]?.currency ?? "CHF";
+  const currency = data?.currency ?? data?.byHotel?.[0]?.currency ?? "CHF";
+  const mixedCurrencies = (data?.currencies?.length ?? 0) > 1;
+  const money = (value: number | null) =>
+    value == null ? "—" : formatMoney(value, currency, locale);
 
   return (
     <GroupShell
@@ -113,24 +120,32 @@ export default function GroupDashboardPage() {
             </Link>
           </div>
 
+          {mixedCurrencies ? (
+            <div className="rounded-[8px] border border-[var(--warning)]/40 bg-[var(--card)] px-4 py-3 text-sm text-[var(--text-muted)]">
+              {t("mixedCurrencies", {
+                currencies: (data.currencies ?? []).join(", "),
+              })}
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3 desktop:grid-cols-4 tablet:grid-cols-3">
             <KpiCard
               label={t("revenueToday")}
-              value={formatMoney(totals.revenueToday, currency, locale)}
+              value={money(totals.revenueToday)}
               tone="success"
             />
             <KpiCard
               label={t("revenueWeek")}
-              value={formatMoney(totals.revenueWeek, currency, locale)}
+              value={money(totals.revenueWeek)}
             />
             <KpiCard
               label={t("revenueMonth")}
-              value={formatMoney(totals.revenueMonth, currency, locale)}
+              value={money(totals.revenueMonth)}
             />
             <KpiCard label={t("salesToday")} value={totals.salesToday} />
             <KpiCard
               label={t("stockValue")}
-              value={formatMoney(totals.stockValue, currency, locale)}
+              value={money(totals.stockValue)}
             />
             <KpiCard
               label={t("criticalStock")}

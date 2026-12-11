@@ -9,6 +9,7 @@ import { requireHotelContext } from "@/lib/tenant";
 import { prisma } from "@/lib/db";
 import { startOfDay, startOfWeek, startOfMonth, subDays } from "date-fns";
 import { Prisma } from "@prisma/client";
+import { stockValueSql } from "@/lib/liquid-stock";
 
 type DashRow = {
   revenue_today: Prisma.Decimal | number | null;
@@ -58,7 +59,7 @@ export async function GET() {
               WHERE s."hotelId" = ${hotelId} AND s.status = 'PAID' AND s."paidAt" >= ${month}
             ) AS revenue_month,
             (
-              SELECT COALESCE(SUM(sl.quantity * p."purchasePrice"), 0)
+              SELECT COALESCE(SUM(${Prisma.raw(stockValueSql("sl.quantity", "p"))}), 0)
               FROM "StockLevel" sl
               INNER JOIN "Product" p ON p.id = sl."productId"
               INNER JOIN "Warehouse" w ON w.id = sl."warehouseId"
