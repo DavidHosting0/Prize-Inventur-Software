@@ -6,18 +6,32 @@ import {
   jsonError,
 } from "@/lib/api";
 import { requireHotelContext } from "@/lib/tenant";
-import { inventoryCountItemSchema } from "@prize/validators";
+import {
+  inventoryCountItemSchema,
+  inventoryReasonSchema,
+} from "@prize/validators";
 import {
   cancelInventoryCount,
   closeInventoryCount,
-  countInventoryItem,
   isBlindCounter,
   maskCountItem,
+  needsReason,
+  recordCountEntry,
   reopenInventoryCount,
+  setVarianceReason,
   submitInventoryForReview,
 } from "@/lib/inventory";
 import { getHotelInventorySettings } from "@/lib/inventory-settings";
+import { listInventoryZones } from "@/lib/inventory-zones";
+import { hasPermission, type SessionUser } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
+
+/** Reviewers in the hotel, or management / group for large variances. */
+function assertApprover(user: SessionUser) {
+  if (!hasPermission(user, "inventory.approve_high")) {
+    assertPermission(user, "inventory.close");
+  }
+}
 
 export async function GET(
   _req: Request,
@@ -29,7 +43,7 @@ export async function GET(
     assertPermission(user, "inventory.view");
     const { hotelId } = await requireHotelContext(user);
     const { id } = await ctx.params;
-    const [count, inventorySettings] = await Promise.all([
+    const [count, inventorySettings, zones] = await Promise.all([
       prisma.inventoryCount.findFirst({
         where: { id, hotelId: hotelId },
         include: {
@@ -37,23 +51,82 @@ export async function GET(
             include: { product: true },
             orderBy: { product: { name: "asc" } },
           },
+          entries: {
+            include: {
+              zone: { select: { name: true } },
+              user: { select: { name: true } },
+            },
+            orderBy: { countedAt: "asc" },
+          },
+          approvals: {
+            include: { user: { select: { name: true } } },
+            orderBy: { createdAt: "asc" },
+          },
           warehouse: { select: { id: true, name: true, code: true } },
           createdBy: { select: { id: true, name: true, email: true } },
+          submittedBy: { select: { id: true, name: true } },
+          schedule: { select: { id: true, name: true, frequency: true } },
         },
       }),
       getHotelInventorySettings(hotelId),
+      listInventoryZones(hotelId),
     ]);
     if (!count) return jsonError("Not found", 404);
 
     const blind = isBlindCounter(user, inventorySettings, count.status);
+    const itemProduct = new Map(count.items.map((i) => [i.id, i.productId]));
+    const counters = new Map<string, string>();
+    for (const e of count.entries) counters.set(e.userId, e.user.name);
+
+    const { entries, approvals, ...rest } = count;
     return NextResponse.json({
-      ...count,
-      items: blind ? count.items.map(maskCountItem) : count.items,
+      ...rest,
+      items: count.items.map((i) =>
+        blind
+          ? {
+              ...maskCountItem(i),
+              reasonCode: null,
+              reasonNote: null,
+              reasonRequired: false,
+            }
+          : {
+              ...i,
+              reasonRequired:
+                i.countedQty != null && needsReason(i, inventorySettings),
+            }
+      ),
+      entries: entries.map((e) => ({
+        id: e.id,
+        itemId: e.itemId,
+        productId: itemProduct.get(e.itemId) ?? null,
+        zoneId: e.zoneId,
+        zoneName: e.zone?.name ?? null,
+        userId: e.userId,
+        userName: e.user.name,
+        round: e.round,
+        quantity: e.quantity,
+        countedAt: e.countedAt,
+      })),
+      approvals: approvals.map((a) => ({
+        id: a.id,
+        level: a.level,
+        userId: a.userId,
+        userName: a.user.name,
+        valueDiffAbs: a.valueDiffAbs,
+        createdAt: a.createdAt,
+      })),
+      counters: [...counters].map(([userId, name]) => ({ id: userId, name })),
+      awaitingHighApproval:
+        count.status === "REVIEW" && approvals.some((a) => a.level === 1),
+      youCounted: counters.has(user.id),
+      canApproveHigh: hasPermission(user, "inventory.approve_high"),
+      zones,
       blind,
       inventorySettings,
     });
   } catch (e) {
     if (isNextResponse(e)) return e;
+    console.error(e);
     return jsonError("Server error", 500);
   }
 }
@@ -74,22 +147,28 @@ export async function POST(
       assertPermission(user, "inventory.edit");
       const parsed = inventoryCountItemSchema.safeParse(body);
       if (!parsed.success) return jsonError("Validation failed", 400);
-      const item = await countInventoryItem(
-        user,
-        id,
-        parsed.data.productId,
-        parsed.data.countedQty
-      );
+      const { item } = await recordCountEntry(user, id, {
+        productId: parsed.data.productId,
+        quantity: parsed.data.countedQty,
+        zoneId: parsed.data.zoneId ?? null,
+      });
       const settings = await getHotelInventorySettings(hotelId);
       // The count is open while lines are recorded.
       const blind = isBlindCounter(user, settings, "IN_PROGRESS");
       return NextResponse.json(blind ? maskCountItem(item) : item);
     }
 
+    if (action === "reason") {
+      assertApprover(user);
+      const parsed = inventoryReasonSchema.safeParse(body);
+      if (!parsed.success) return jsonError("Validation failed", 400);
+      const item = await setVarianceReason(user, id, parsed.data);
+      return NextResponse.json(item);
+    }
+
     if (action === "review") {
       assertPermission(user, "inventory.edit");
-      const count = await submitInventoryForReview(user, id);
-      return NextResponse.json({ id: count.id, status: count.status });
+      return NextResponse.json(await submitInventoryForReview(user, id));
     }
 
     if (action === "reopen") {
@@ -99,9 +178,8 @@ export async function POST(
     }
 
     if (action === "close") {
-      assertPermission(user, "inventory.close");
-      const count = await closeInventoryCount(user, id);
-      return NextResponse.json(count);
+      assertApprover(user);
+      return NextResponse.json(await closeInventoryCount(user, id));
     }
 
     if (action === "cancel") {

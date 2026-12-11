@@ -6,63 +6,22 @@ import { assertSessionHotelId } from "./tenant";
 import { getCentralWarehouse } from "./warehouse";
 import { bottlesToMl, stockUnitsValue } from "./liquid-stock";
 import { getHotelInventorySettings } from "./inventory-settings";
-import type { InventorySettingsJson } from "@prize/types";
+import { selectCycleProducts } from "./inventory-cycle";
+import { openPeriods } from "./inventory-periods";
+import type {
+  InventoryCountTypeCode,
+  InventoryFrequencyCode,
+  InventorySettingsJson,
+} from "@prize/types";
 
-export async function createInventoryCount(
-  user: SessionUser,
-  input: {
-    name: string;
-    warehouseId?: string | null;
-    categoryId?: string | null;
-    productIds?: string[];
-  }
-) {
-  assertSessionHotelId(user);
-  const warehouse = await getCentralWarehouse(user.hotelId);
-  const warehouseId = warehouse.id;
-  void input.warehouseId;
+/** Counting is possible in these states. */
+const COUNTING_STATUSES = ["IN_PROGRESS", "DRAFT"];
+/** Not finished yet: blind count applies, the count can be cancelled. */
+const OPEN_STATUSES = ["IN_PROGRESS", "REVIEW", "DRAFT"];
 
-  const products = await prisma.product.findMany({
-    where: {
-      hotelId: user.hotelId,
-      isActive: true,
-      ...(input.categoryId ? { categoryId: input.categoryId } : {}),
-      ...(input.productIds?.length ? { id: { in: input.productIds } } : {}),
-    },
-  });
-
-  const stocks = await prisma.stockLevel.findMany({
-    where: {
-      warehouseId,
-      productId: { in: products.map((p) => p.id) },
-    },
-  });
-  const stockMap = new Map(stocks.map((s) => [s.productId, s.quantity]));
-
-  return prisma.inventoryCount.create({
-    data: {
-      hotelId: user.hotelId,
-      warehouseId,
-      categoryId: input.categoryId ?? null,
-      name: input.name,
-      status: "IN_PROGRESS",
-      createdById: user.id,
-      startedAt: new Date(),
-      items: {
-        create: products.map((p) => ({
-          productId: p.id,
-          systemQty: stockMap.get(p.id) ?? new Prisma.Decimal(0),
-        })),
-      },
-    },
-    include: {
-      items: { include: { product: true } },
-      warehouse: true,
-    },
-  });
+function d(n: number | string | Prisma.Decimal) {
+  return n instanceof Prisma.Decimal ? n : new Prisma.Decimal(n);
 }
-
-const EDITABLE_STATUSES = ["IN_PROGRESS", "REVIEW", "DRAFT"];
 
 async function currentStockQty(
   tx: Prisma.TransactionClient,
@@ -75,64 +34,540 @@ async function currentStockQty(
   return stock?.quantity ?? new Prisma.Decimal(0);
 }
 
-/**
- * Record a physical count for one product.
- *
- * Cut-off rule: the book quantity is taken at the moment of counting, not
- * when the count was started. Closing books (counted − book at count time)
- * onto the stock as it is then, so sales and receipts that happen while the
- * count is open are kept, not counted twice.
- */
-export async function countInventoryItem(
+// ---------------------------------------------------------------------------
+// Creating a count
+// ---------------------------------------------------------------------------
+
+export type CreateInventoryCountInput = {
+  name: string;
+  type?: InventoryCountTypeCode;
+  /** @deprecated Ignored — counts always use the central Lager. */
+  warehouseId?: string | null;
+  /** @deprecated Use categoryIds. */
+  categoryId?: string | null;
+  categoryIds?: string[];
+  productIds?: string[];
+  scheduleId?: string | null;
+  periodKey?: string | null;
+};
+
+export async function createInventoryCount(
   user: SessionUser,
-  countId: string,
-  productId: string,
-  countedQty: number
+  input: CreateInventoryCountInput
 ) {
   assertSessionHotelId(user);
   const hotelId = user.hotelId;
-  if (!Number.isFinite(countedQty) || countedQty < 0) {
-    throw new Error("INVALID_QUANTITY");
+  const warehouse = await getCentralWarehouse(hotelId);
+  const warehouseId = warehouse.id;
+  void input.warehouseId;
+
+  let type: InventoryCountTypeCode = input.type ?? "FULL";
+  let categoryIds = [
+    ...new Set([
+      ...(input.categoryIds ?? []),
+      ...(input.categoryId ? [input.categoryId] : []),
+    ]),
+  ];
+  let productIds = input.productIds ?? [];
+  let scheduleId: string | null = null;
+  let periodKey: string | null = null;
+
+  if (input.scheduleId) {
+    const schedule = await prisma.inventorySchedule.findFirst({
+      where: {
+        id: input.scheduleId,
+        organizationId: user.organizationId,
+        isActive: true,
+      },
+    });
+    if (
+      !schedule ||
+      (schedule.hotelIds.length > 0 && !schedule.hotelIds.includes(hotelId))
+    ) {
+      throw new Error("SCHEDULE_NOT_FOUND");
+    }
+    const periods = openPeriods(
+      schedule.frequency as InventoryFrequencyCode,
+      new Date(),
+      schedule.graceDays
+    );
+    const key = input.periodKey ?? periods.current.key;
+    if (key !== periods.current.key && key !== periods.previous.key) {
+      throw new Error("PERIOD_NOT_OPEN");
+    }
+    const existing = await prisma.inventoryCount.findFirst({
+      where: {
+        hotelId,
+        scheduleId: schedule.id,
+        periodKey: key,
+        status: { not: "CANCELLED" },
+      },
+      select: { id: true },
+    });
+    if (existing) throw new Error("COUNT_EXISTS_FOR_PERIOD");
+
+    scheduleId = schedule.id;
+    periodKey = key;
+    type = schedule.type as InventoryCountTypeCode;
+    if (type === "PARTIAL") {
+      const categories = await prisma.productCategory.findMany({
+        where: { hotelId, code: { in: schedule.categoryCodes } },
+        select: { id: true },
+      });
+      categoryIds = categories.map((c) => c.id);
+      productIds = [];
+    }
+  } else if (
+    !input.type &&
+    (categoryIds.length > 0 || productIds.length > 0)
+  ) {
+    // Old clients sent a category or a product list for a partial count.
+    type = "PARTIAL";
   }
 
+  if (type === "FULL") {
+    categoryIds = [];
+    productIds = [];
+  }
+  if (type === "PARTIAL" && categoryIds.length === 0 && productIds.length === 0) {
+    throw new Error("PARTIAL_SCOPE_REQUIRED");
+  }
+  if (type === "CYCLE") {
+    categoryIds = [];
+    if (productIds.length === 0) {
+      const settings = await getHotelInventorySettings(hotelId);
+      const { due } = await selectCycleProducts(hotelId, settings);
+      productIds = due.map((c) => c.productId);
+    }
+    if (productIds.length === 0) throw new Error("NOTHING_DUE");
+  }
+
+  const products = await prisma.product.findMany({
+    where: {
+      hotelId,
+      isActive: true,
+      ...(categoryIds.length ? { categoryId: { in: categoryIds } } : {}),
+      ...(productIds.length ? { id: { in: productIds } } : {}),
+    },
+    select: { id: true },
+  });
+  if (products.length === 0) throw new Error("NO_PRODUCTS");
+
+  const stocks = await prisma.stockLevel.findMany({
+    where: { warehouseId, productId: { in: products.map((p) => p.id) } },
+  });
+  const stockMap = new Map(stocks.map((s) => [s.productId, s.quantity]));
+
+  return prisma.inventoryCount.create({
+    data: {
+      hotelId,
+      warehouseId,
+      categoryId: categoryIds.length === 1 ? categoryIds[0]! : null,
+      categoryIds,
+      type,
+      scheduleId,
+      periodKey,
+      name: input.name,
+      status: "IN_PROGRESS",
+      createdById: user.id,
+      startedAt: new Date(),
+      items: {
+        create: products.map((p) => ({
+          productId: p.id,
+          // Refrozen at the first count entry (cut-off).
+          systemQty: stockMap.get(p.id) ?? new Prisma.Decimal(0),
+        })),
+      },
+    },
+    include: { items: { include: { product: true } }, warehouse: true },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Counting: entries per zone, summed per article
+// ---------------------------------------------------------------------------
+
+export type CountEntryInput = {
+  productId: string;
+  /** Purchase units: bottles for liquids, otherwise the stock unit. */
+  quantity: number;
+  zoneId?: string | null;
+  /** Id from the counting device; the same id is never booked twice. */
+  clientId?: string | null;
+  /** When it was counted (offline devices); defaults to now. */
+  countedAt?: Date | null;
+};
+
+export type CountEntryResult = {
+  /** saved, already received (duplicate) or older than what is stored (stale). */
+  status: "saved" | "duplicate" | "stale";
+  item: Prisma.InventoryCountItemGetPayload<{ include: { product: true } }>;
+};
+
+/**
+ * Record what was counted of one article in one zone.
+ *
+ * Cut-off: the book quantity is frozen with the first entry of a round, so
+ * sales and receipts that happen while the count is open are kept and not
+ * counted twice. All zones of a round are added up; a new entry for the same
+ * zone replaces the earlier one (a correction).
+ */
+export async function recordCountEntry(
+  user: SessionUser,
+  countId: string,
+  input: CountEntryInput
+): Promise<CountEntryResult> {
+  assertSessionHotelId(user);
+  const hotelId = user.hotelId;
+  if (!Number.isFinite(input.quantity) || input.quantity < 0) {
+    throw new Error("INVALID_QUANTITY");
+  }
+  const now = new Date();
+  const countedAt =
+    input.countedAt && input.countedAt < now ? input.countedAt : now;
+  const zoneId = input.zoneId ?? null;
+  const clientId = input.clientId?.trim() || null;
+
   return prisma.$transaction(async (tx) => {
+    if (clientId) {
+      const seen = await tx.inventoryCountEntry.findUnique({
+        where: { clientId },
+        include: { item: { include: { product: true } } },
+      });
+      if (seen) {
+        if (seen.countId !== countId) throw new Error("CLIENT_ID_CONFLICT");
+        return { status: "duplicate", item: seen.item };
+      }
+    }
+
     const count = await tx.inventoryCount.findFirst({
       where: { id: countId, hotelId },
     });
     if (!count) throw new Error("COUNT_NOT_FOUND");
-    if (!EDITABLE_STATUSES.includes(count.status)) {
+    if (!COUNTING_STATUSES.includes(count.status)) {
       throw new Error("COUNT_NOT_EDITABLE");
     }
 
     const product = await tx.product.findFirst({
-      where: { id: productId, hotelId },
+      where: { id: input.productId, hotelId },
     });
     if (!product) throw new Error("PRODUCT_NOT_FOUND");
 
+    if (zoneId) {
+      const zone = await tx.inventoryZone.findFirst({
+        where: { id: zoneId, hotelId, isActive: true },
+        select: { id: true },
+      });
+      if (!zone) throw new Error("ZONE_NOT_FOUND");
+    }
+
     const warehouse = await getCentralWarehouse(hotelId, tx);
     const warehouseId = count.warehouseId ?? warehouse.id;
-    const bookQty = await currentStockQty(tx, productId, warehouseId);
 
-    // Liquid products: UI enters bottles; store countedQty in ml (stock unit).
-    const counted = bottlesToMl(product, countedQty);
-    const difference = counted.sub(bookQty);
-    const data = {
-      systemQty: bookQty,
-      countedQty: counted,
-      difference,
-      valueDiff: stockUnitsValue(product, difference),
-      countedAt: new Date(),
-    };
+    // An article that is not on the sheet yet is added.
+    const created = await tx.inventoryCountItem.upsert({
+      where: { countId_productId: { countId, productId: product.id } },
+      create: {
+        countId,
+        productId: product.id,
+        systemQty: await currentStockQty(tx, product.id, warehouseId),
+      },
+      update: {},
+    });
+    // Several people may count the same article in different zones.
+    await tx.$queryRaw`SELECT "id" FROM "InventoryCountItem" WHERE "id" = ${created.id} FOR UPDATE`;
+    const item = await tx.inventoryCountItem.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    const round = item.round;
 
-    // A product that was not on the original count sheet is added.
-    return tx.inventoryCountItem.upsert({
-      where: { countId_productId: { countId, productId } },
-      create: { countId, productId, ...data },
-      update: data,
+    let entries = await tx.inventoryCountEntry.findMany({
+      where: { itemId: item.id, round },
+    });
+
+    // Counted before zones existed: keep that count as an entry without zone.
+    if (entries.length === 0 && round === 1 && item.countedQty != null) {
+      const any = await tx.inventoryCountEntry.count({
+        where: { itemId: item.id },
+      });
+      if (any === 0) {
+        const legacy = await tx.inventoryCountEntry.create({
+          data: {
+            countId,
+            itemId: item.id,
+            zoneId: null,
+            userId: count.createdById,
+            round,
+            quantity: item.countedQty,
+            countedAt: item.countedAt ?? count.startedAt ?? now,
+          },
+        });
+        entries = [legacy];
+      }
+    }
+
+    const firstOfRound = entries.length === 0;
+    const quantity = bottlesToMl(product, input.quantity);
+    const sameZone = entries.find((e) => (e.zoneId ?? null) === zoneId);
+
+    if (sameZone && sameZone.countedAt > countedAt) {
+      // An offline device sent a count that was overtaken by a newer one.
+      const current = await tx.inventoryCountItem.findUniqueOrThrow({
+        where: { id: item.id },
+        include: { product: true },
+      });
+      return { status: "stale", item: current };
+    }
+
+    if (sameZone) {
+      await tx.inventoryCountEntry.update({
+        where: { id: sameZone.id },
+        data: { quantity, userId: user.id, countedAt, clientId },
+      });
+    } else {
+      await tx.inventoryCountEntry.create({
+        data: {
+          countId,
+          itemId: item.id,
+          zoneId,
+          userId: user.id,
+          round,
+          quantity,
+          clientId,
+          countedAt,
+        },
+      });
+    }
+
+    const sum = await tx.inventoryCountEntry.aggregate({
+      where: { itemId: item.id, round },
+      _sum: { quantity: true },
+    });
+    const counted = sum._sum.quantity ?? new Prisma.Decimal(0);
+    const systemQty = firstOfRound
+      ? await currentStockQty(tx, product.id, warehouseId)
+      : item.systemQty;
+    const difference = counted.sub(systemQty);
+
+    const updated = await tx.inventoryCountItem.update({
+      where: { id: item.id },
+      data: {
+        systemQty,
+        countedQty: counted,
+        difference,
+        valueDiff: stockUnitsValue(product, difference),
+        countedAt: now,
+        recountRequired: false,
+      },
       include: { product: true },
     });
+    return { status: "saved", item: updated };
   });
 }
+
+/** One count for an article without a zone (web page, old clients). */
+export async function countInventoryItem(
+  user: SessionUser,
+  countId: string,
+  productId: string,
+  countedQty: number,
+  zoneId: string | null = null
+) {
+  const result = await recordCountEntry(user, countId, {
+    productId,
+    quantity: countedQty,
+    zoneId,
+  });
+  return result.item;
+}
+
+// ---------------------------------------------------------------------------
+// Review: recount large variances, reasons
+// ---------------------------------------------------------------------------
+
+/** True when a line's variance is large enough to be counted again. */
+export function needsRecount(
+  item: {
+    systemQty: Prisma.Decimal | number | string;
+    difference: Prisma.Decimal | number | string | null;
+    valueDiff: Prisma.Decimal | number | string | null;
+  },
+  settings: Pick<
+    InventorySettingsJson,
+    "recountThresholdValue" | "recountThresholdPercent"
+  >
+): boolean {
+  if (item.difference == null) return false;
+  const diff = d(item.difference).abs();
+  if (diff.isZero()) return false;
+  const value = d(item.valueDiff ?? 0).abs();
+  if (
+    settings.recountThresholdValue > 0 &&
+    value.gte(settings.recountThresholdValue)
+  ) {
+    return true;
+  }
+  if (settings.recountThresholdPercent > 0) {
+    const book = d(item.systemQty).abs();
+    if (book.isZero()) return true;
+    return diff.div(book).mul(100).gte(settings.recountThresholdPercent);
+  }
+  return false;
+}
+
+/** True when a line's variance needs a reason before the count is closed. */
+export function needsReason(
+  item: {
+    difference: Prisma.Decimal | number | string | null;
+    valueDiff: Prisma.Decimal | number | string | null;
+    reasonCode: string | null;
+  },
+  settings: Pick<InventorySettingsJson, "reasonThresholdValue">
+): boolean {
+  if (item.reasonCode) return false;
+  if (item.difference == null || d(item.difference).isZero()) return false;
+  return d(item.valueDiff ?? 0).abs().gte(settings.reasonThresholdValue);
+}
+
+async function uncountedCount(
+  tx: Prisma.TransactionClient,
+  countId: string
+): Promise<number> {
+  return tx.inventoryCountItem.count({
+    where: { countId, countedQty: null },
+  });
+}
+
+/**
+ * Hand the count over for review. Lines with a large variance are sent back
+ * for one recount first; the count stays open until they are counted again.
+ */
+export async function submitInventoryForReview(
+  user: SessionUser,
+  countId: string
+) {
+  assertSessionHotelId(user);
+  const settings = await getHotelInventorySettings(user.hotelId);
+
+  return prisma.$transaction(async (tx) => {
+    const count = await tx.inventoryCount.findFirst({
+      where: { id: countId, hotelId: user.hotelId },
+      include: { items: true },
+    });
+    if (!count) throw new Error("COUNT_NOT_FOUND");
+    if (!COUNTING_STATUSES.includes(count.status)) {
+      throw new Error("COUNT_NOT_IN_PROGRESS");
+    }
+    if (count.items.some((i) => i.recountRequired)) {
+      throw new Error("RECOUNT_PENDING");
+    }
+    if (!settings.allowCloseWithUncounted) {
+      const left = await uncountedCount(tx, countId);
+      if (left > 0) throw new Error("UNCOUNTED_ITEMS_REMAIN");
+    }
+
+    const toRecount = count.items.filter(
+      (i) =>
+        i.countedQty != null && i.round === 1 && needsRecount(i, settings)
+    );
+    if (toRecount.length > 0) {
+      await tx.inventoryCountItem.updateMany({
+        where: { id: { in: toRecount.map((i) => i.id) } },
+        data: { round: 2, recountRequired: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: user.organizationId,
+          accountType: user.accountType,
+          hotelId: user.hotelId,
+          userId: user.id,
+          action: "inventory.recount",
+          entity: "InventoryCount",
+          entityId: count.id,
+          newValue: { productIds: toRecount.map((i) => i.productId) },
+        },
+      });
+      return { id: count.id, status: count.status, recount: toRecount.length };
+    }
+
+    const updated = await tx.inventoryCount.update({
+      where: { id: count.id },
+      data: {
+        status: "REVIEW",
+        submittedById: user.id,
+        submittedAt: new Date(),
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
+        hotelId: user.hotelId,
+        userId: user.id,
+        action: "inventory.review",
+        entity: "InventoryCount",
+        entityId: count.id,
+        newValue: { status: "REVIEW" },
+      },
+    });
+
+    return { id: updated.id, status: updated.status, recount: 0 };
+  });
+}
+
+/** Give or clear the reason for a variance (during review). */
+export async function setVarianceReason(
+  user: SessionUser,
+  countId: string,
+  input: { productId: string; reasonCode: string | null; reasonNote?: string | null }
+) {
+  assertSessionHotelId(user);
+  const settings = await getHotelInventorySettings(user.hotelId);
+  const reasonCode = input.reasonCode?.trim() || null;
+  if (reasonCode && !settings.varianceReasons.includes(reasonCode)) {
+    throw new Error("INVALID_REASON");
+  }
+  const reasonNote = input.reasonNote?.trim().slice(0, 500) || null;
+
+  return prisma.$transaction(async (tx) => {
+    const count = await tx.inventoryCount.findFirst({
+      where: { id: countId, hotelId: user.hotelId },
+    });
+    if (!count) throw new Error("COUNT_NOT_FOUND");
+    if (!OPEN_STATUSES.includes(count.status)) {
+      throw new Error("COUNT_NOT_EDITABLE");
+    }
+    const item = await tx.inventoryCountItem.findUnique({
+      where: { countId_productId: { countId, productId: input.productId } },
+    });
+    if (!item) throw new Error("PRODUCT_NOT_FOUND");
+
+    const updated = await tx.inventoryCountItem.update({
+      where: { id: item.id },
+      data: { reasonCode, reasonNote },
+      include: { product: true },
+    });
+    await tx.auditLog.create({
+      data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
+        hotelId: user.hotelId,
+        userId: user.id,
+        action: "inventory.reason",
+        entity: "InventoryCountItem",
+        entityId: item.id,
+        oldValue: { reasonCode: item.reasonCode, reasonNote: item.reasonNote },
+        newValue: { reasonCode, reasonNote },
+      },
+    });
+    return updated;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Cancel, reopen
+// ---------------------------------------------------------------------------
 
 /** Stop a count without touching stock. */
 export async function cancelInventoryCount(
@@ -147,7 +582,7 @@ export async function cancelInventoryCount(
       where: { id: countId, hotelId },
     });
     if (!count) throw new Error("COUNT_NOT_FOUND");
-    if (!EDITABLE_STATUSES.includes(count.status)) {
+    if (!OPEN_STATUSES.includes(count.status)) {
       throw new Error("COUNT_NOT_EDITABLE");
     }
 
@@ -175,59 +610,7 @@ export async function cancelInventoryCount(
   });
 }
 
-async function uncountedCount(
-  tx: Prisma.TransactionClient,
-  countId: string
-): Promise<number> {
-  return tx.inventoryCountItem.count({
-    where: { countId, countedQty: null },
-  });
-}
-
-export async function submitInventoryForReview(
-  user: SessionUser,
-  countId: string
-) {
-  assertSessionHotelId(user);
-  const settings = await getHotelInventorySettings(user.hotelId);
-
-  return prisma.$transaction(async (tx) => {
-    const count = await tx.inventoryCount.findFirst({
-      where: { id: countId, hotelId: user.hotelId },
-    });
-    if (!count) throw new Error("COUNT_NOT_FOUND");
-    if (count.status !== "IN_PROGRESS" && count.status !== "DRAFT") {
-      throw new Error("COUNT_NOT_IN_PROGRESS");
-    }
-
-    if (!settings.allowCloseWithUncounted) {
-      const left = await uncountedCount(tx, countId);
-      if (left > 0) throw new Error("UNCOUNTED_ITEMS_REMAIN");
-    }
-
-    const updated = await tx.inventoryCount.update({
-      where: { id: count.id },
-      data: { status: "REVIEW" },
-      include: { items: { include: { product: true } }, warehouse: true },
-    });
-
-    await tx.auditLog.create({
-      data: {
-        organizationId: user.organizationId,
-        accountType: user.accountType,
-        hotelId: user.hotelId,
-        userId: user.id,
-        action: "inventory.review",
-        entity: "InventoryCount",
-        entityId: count.id,
-        newValue: { status: "REVIEW" },
-      },
-    });
-
-    return updated;
-  });
-}
-
+/** Back from review to counting. Approvals given so far no longer apply. */
 export async function reopenInventoryCount(
   user: SessionUser,
   countId: string
@@ -241,9 +624,10 @@ export async function reopenInventoryCount(
     if (!count) throw new Error("COUNT_NOT_FOUND");
     if (count.status !== "REVIEW") throw new Error("COUNT_NOT_IN_REVIEW");
 
+    await tx.inventoryCountApproval.deleteMany({ where: { countId } });
     const updated = await tx.inventoryCount.update({
       where: { id: count.id },
-      data: { status: "IN_PROGRESS" },
+      data: { status: "IN_PROGRESS", submittedById: null, submittedAt: null },
       include: { items: { include: { product: true } }, warehouse: true },
     });
 
@@ -263,6 +647,10 @@ export async function reopenInventoryCount(
     return updated;
   });
 }
+
+// ---------------------------------------------------------------------------
+// Approval and close
+// ---------------------------------------------------------------------------
 
 /**
  * Uncounted line at close: either leave stock alone (null) or count it as 0
@@ -299,29 +687,108 @@ function applyUncountedPolicy(
   };
 }
 
-export async function closeInventoryCount(user: SessionUser, countId: string) {
+/** Sum of |value variance| of the counted lines. */
+export function totalAbsValueDiff(
+  items: { valueDiff: Prisma.Decimal | number | string | null }[]
+): Prisma.Decimal {
+  return items.reduce(
+    (s, i) => s.add(d(i.valueDiff ?? 0).abs()),
+    new Prisma.Decimal(0)
+  );
+}
+
+export type CloseResult = {
+  id: string;
+  status: string;
+  /** Approved at level 1; management or the group still has to approve. */
+  awaitingHighApproval: boolean;
+};
+
+/**
+ * Approve and close a count.
+ *
+ * - Four eyes: whoever counted may not approve (hotel setting).
+ * - Variances above the reason threshold need a reason.
+ * - From highApprovalThreshold total variance, someone with
+ *   inventory.approve_high must approve. A reviewer without it gives the
+ *   first approval and the count waits for the second.
+ */
+export async function closeInventoryCount(
+  user: SessionUser,
+  countId: string
+): Promise<CloseResult> {
   assertSessionHotelId(user);
   const settings = await getHotelInventorySettings(user.hotelId);
 
   return prisma.$transaction(async (tx) => {
     const count = await tx.inventoryCount.findFirst({
       where: { id: countId, hotelId: user.hotelId },
-      include: { items: { include: { product: true } } },
+      include: {
+        items: { include: { product: true } },
+        entries: { select: { userId: true } },
+        approvals: true,
+      },
     });
     if (!count) throw new Error("COUNT_NOT_FOUND");
     if (count.status === "CLOSED") throw new Error("COUNT_ALREADY_CLOSED");
     if (count.status === "CANCELLED") throw new Error("COUNT_NOT_EDITABLE");
 
-    if (
-      settings.requireReviewBeforeClose &&
-      count.status !== "REVIEW"
-    ) {
+    if (settings.requireReviewBeforeClose && count.status !== "REVIEW") {
       throw new Error("REVIEW_REQUIRED");
     }
-
+    if (count.items.some((i) => i.recountRequired)) {
+      throw new Error("RECOUNT_PENDING");
+    }
     if (!settings.allowCloseWithUncounted) {
       const left = await uncountedCount(tx, countId);
       if (left > 0) throw new Error("UNCOUNTED_ITEMS_REMAIN");
+    }
+    if (
+      settings.fourEyesApproval &&
+      count.entries.some((e) => e.userId === user.id)
+    ) {
+      throw new Error("FOUR_EYES_REQUIRED");
+    }
+    if (count.items.some((i) => i.countedQty != null && needsReason(i, settings))) {
+      throw new Error("REASONS_MISSING");
+    }
+
+    const total = totalAbsValueDiff(
+      count.items.filter((i) => i.countedQty != null)
+    );
+    const needsHigh =
+      settings.highApprovalThreshold > 0 &&
+      total.gte(settings.highApprovalThreshold);
+    const canApproveHigh = hasPermission(user, "inventory.approve_high");
+
+    if (needsHigh && !canApproveHigh) {
+      if (count.approvals.some((a) => a.level === 1)) {
+        throw new Error("HIGH_APPROVAL_REQUIRED");
+      }
+      await tx.inventoryCountApproval.create({
+        data: { countId, userId: user.id, level: 1, valueDiffAbs: total },
+      });
+      await tx.notification.create({
+        data: {
+          hotelId: user.hotelId,
+          type: "inventory.approval",
+          title: "Inventur wartet auf Freigabe",
+          body: `„${count.name}“ hat eine Gesamtdifferenz von ${total.toFixed(2)} und muss von der Direktion oder dem Konzern freigegeben werden.`,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: user.organizationId,
+          accountType: user.accountType,
+          hotelId: user.hotelId,
+          userId: user.id,
+          action: "inventory.approve",
+          entity: "InventoryCount",
+          entityId: count.id,
+          newValue: { level: 1, valueDiffAbs: total.toString() },
+        },
+      });
+      return { id: count.id, status: count.status, awaitingHighApproval: true };
     }
 
     const warehouse = await getCentralWarehouse(user.hotelId, tx);
@@ -368,6 +835,15 @@ export async function closeInventoryCount(user: SessionUser, countId: string) {
       });
     }
 
+    await tx.inventoryCountApproval.create({
+      data: {
+        countId,
+        userId: user.id,
+        level: needsHigh ? 2 : 1,
+        valueDiffAbs: total,
+      },
+    });
+
     const updated = await tx.inventoryCount.update({
       where: { id: count.id },
       data: {
@@ -375,7 +851,6 @@ export async function closeInventoryCount(user: SessionUser, countId: string) {
         closedAt: new Date(),
         warehouseId,
       },
-      include: { items: { include: { product: true } }, warehouse: true },
     });
 
     await tx.auditLog.create({
@@ -387,13 +862,22 @@ export async function closeInventoryCount(user: SessionUser, countId: string) {
         action: "inventory.close",
         entity: "InventoryCount",
         entityId: count.id,
-        newValue: { status: "CLOSED", items: count.items.length },
+        newValue: {
+          status: "CLOSED",
+          items: count.items.length,
+          valueDiffAbs: total.toString(),
+          approvalLevel: needsHigh ? 2 : 1,
+        },
       },
     });
 
-    return updated;
+    return { id: updated.id, status: updated.status, awaitingHighApproval: false };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Blind count
+// ---------------------------------------------------------------------------
 
 /**
  * Blind count applies to people who count but may not close: while the count
@@ -405,8 +889,11 @@ export function isBlindCounter(
   status: string
 ): boolean {
   if (!settings.blindCount) return false;
-  if (!EDITABLE_STATUSES.includes(status)) return false;
-  return !hasPermission(user, "inventory.close");
+  if (!OPEN_STATUSES.includes(status)) return false;
+  return (
+    !hasPermission(user, "inventory.close") &&
+    !hasPermission(user, "inventory.approve_high")
+  );
 }
 
 /** Remove book quantity and variance from a count line. */
@@ -420,15 +907,20 @@ export function maskCountItem<T extends object>(
   return { ...item, systemQty: null, difference: null, valueDiff: null };
 }
 
+// ---------------------------------------------------------------------------
+// Progress for lists
+// ---------------------------------------------------------------------------
+
 export type InventoryCountProgress = {
   itemCount: number;
   countedCount: number;
   diffCount: number;
   valueDiffSum: number;
+  recountCount: number;
 };
 
 export async function loadInventoryProgress(
-  hotelId: string,
+  hotelId: string | string[],
   countIds: string[]
 ): Promise<Map<string, InventoryCountProgress>> {
   const map = new Map<string, InventoryCountProgress>();
@@ -438,20 +930,23 @@ export async function loadInventoryProgress(
       countedCount: 0,
       diffCount: 0,
       valueDiffSum: 0,
+      recountCount: 0,
     });
   }
   if (countIds.length === 0) return map;
 
+  const hotelIds = Array.isArray(hotelId) ? hotelId : [hotelId];
   const items = await prisma.inventoryCountItem.findMany({
     where: {
       countId: { in: countIds },
-      count: { hotelId },
+      count: { hotelId: { in: hotelIds } },
     },
     select: {
       countId: true,
       countedQty: true,
       difference: true,
       valueDiff: true,
+      recountRequired: true,
     },
   });
 
@@ -459,6 +954,7 @@ export async function loadInventoryProgress(
     const row = map.get(item.countId);
     if (!row) continue;
     row.itemCount += 1;
+    if (item.recountRequired) row.recountCount += 1;
     if (item.countedQty != null) {
       row.countedCount += 1;
       if (item.difference != null && !item.difference.isZero()) {

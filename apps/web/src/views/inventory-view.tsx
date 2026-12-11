@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { useMemo, useState, type MouseEvent } from "react";
 import {
   ArrowRight,
+  CalendarCheck,
   CalendarClock,
   ClipboardList,
   Plus,
@@ -15,12 +16,17 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { InlineAlert } from "@/components/inline-alert";
 import { useHotelSection } from "@/components/hotel-section-provider";
-import { Badge, Button, Card, CardBody, CardHeader, Input, Label } from "@prize/ui";
+import { Badge, Button, Card, CardBody, CardHeader, Input, Label, cn } from "@prize/ui";
+import { INVENTORY_COUNT_TYPES, type InventoryCountTypeCode } from "@prize/types";
 
 type InventoryCountRow = {
   id: string;
   name: string;
   status: string;
+  type?: InventoryCountTypeCode;
+  periodKey?: string | null;
+  schedule?: { id: string; name: string } | null;
+  awaitingHighApproval?: boolean;
   createdAt: string;
   startedAt: string | null;
   closedAt: string | null;
@@ -28,6 +34,7 @@ type InventoryCountRow = {
   createdBy: { id: string; name: string | null; email: string } | null;
   _count: { items: number };
   progress?: {
+    recountCount?: number;
     itemCount: number;
     countedCount: number;
     /** Null while the count is open for blind counters. */
@@ -37,6 +44,36 @@ type InventoryCountRow = {
 };
 
 const ACTIVE_STATUSES = new Set(["DRAFT", "IN_PROGRESS", "REVIEW"]);
+
+type DueInventory = {
+  scheduleId: string;
+  scheduleName: string;
+  type: InventoryCountTypeCode;
+  frequency: string;
+  periodKey: string;
+  dueAt: string;
+  status: "DUE" | "OVERDUE" | "IN_PROGRESS" | "REVIEW";
+  countId: string | null;
+};
+
+type Planning = {
+  due: DueInventory[];
+  cycle: {
+    totalDue: number;
+    maxItems: number;
+    items: { productId: string; name: string; abc: "A" | "B" | "C" }[];
+  };
+  categories: { id: string; name: string; productCount: number }[];
+};
+
+const CREATE_ERRORS = new Set([
+  "PARTIAL_SCOPE_REQUIRED",
+  "NOTHING_DUE",
+  "NO_PRODUCTS",
+  "COUNT_EXISTS_FOR_PERIOD",
+  "PERIOD_NOT_OPEN",
+  "SCHEDULE_NOT_FOUND",
+]);
 
 function statusTone(status: string): "success" | "warning" | "danger" | "default" {
   if (status === "CLOSED") return "success";
@@ -106,28 +143,57 @@ export default function InventoryPage() {
     return `${t("defaultNamePrefix")} ${today}`;
   });
   const [error, setError] = useState<string | null>(null);
+  const [type, setType] = useState<InventoryCountTypeCode>("FULL");
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
 
   const lists = useQuery({
     queryKey: ["inventory-counts"],
     queryFn: async () => (await fetch("/api/v1/inventory-counts")).json(),
   });
 
+  const planningQuery = useQuery({
+    queryKey: ["inventory-planning"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/inventory-counts/planning");
+      if (!res.ok) throw new Error("Failed");
+      return (await res.json()) as Planning;
+    },
+  });
+  const planning = planningQuery.data;
+
   const createMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (body: Record<string, unknown>) => {
       const res = await fetch("/api/v1/inventory-counts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? t("createFailed"));
       return res.json();
     },
     onSuccess: (count: { id: string }) => {
       qc.invalidateQueries({ queryKey: ["inventory-counts"] });
+      qc.invalidateQueries({ queryKey: ["inventory-planning"] });
       navigateAppPath(`/inventory/${count.id}`);
     },
-    onError: (e: Error) => setError(e.message),
+    onError: (e: Error) =>
+      setError(
+        CREATE_ERRORS.has(e.message)
+          ? t(`errors.${e.message}` as "errors.NOTHING_DUE")
+          : e.message
+      ),
   });
+
+  const cycleByClass = useMemo(() => {
+    const counts = { A: 0, B: 0, C: 0 };
+    for (const i of planning?.cycle.items ?? []) counts[i.abc] += 1;
+    return counts;
+  }, [planning]);
+  const canStart =
+    !createMutation.isPending &&
+    Boolean(name.trim()) &&
+    (type !== "PARTIAL" || categoryIds.length > 0) &&
+    (type !== "CYCLE" || (planning?.cycle.items.length ?? 0) > 0);
 
   const items: InventoryCountRow[] = lists.data?.items ?? [];
   const staleOpenDays =
@@ -177,6 +243,71 @@ export default function InventoryPage() {
         </div>
       </div>
 
+      {planning && planning.due.length > 0 ? (
+        <section className="mb-6">
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <h2 className="text-sm font-semibold text-[var(--text)]">
+              {t("dueTitle")}
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">{t("dueHint")}</p>
+          </div>
+          <ul className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-sm)]">
+            {planning.due.map((d, idx) => (
+              <li
+                key={`${d.scheduleId}-${d.periodKey}`}
+                className={cn(
+                  "flex flex-wrap items-center gap-3 px-4 py-3",
+                  idx > 0 ? "border-t border-[var(--border-subtle)]" : undefined
+                )}
+              >
+                <CalendarCheck className="h-5 w-5 shrink-0 text-[var(--text-dim)]" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-[var(--text)]">
+                      {d.scheduleName} · {d.periodKey}
+                    </span>
+                    <Badge tone={d.status === "OVERDUE" ? "danger" : "warning"}>
+                      {t(`calendarStatus.${d.status}` as "calendarStatus.DUE")}
+                    </Badge>
+                  </div>
+                  <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    {t(`type.${d.type}` as "type.FULL")} ·{" "}
+                    {t("dueBy", { date: formatDate(d.dueAt, dateLocale) })}
+                  </div>
+                </div>
+                {d.countId ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => navigateAppPath(`/inventory/${d.countId}`)}
+                  >
+                    {t("open")}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="success"
+                    disabled={createMutation.isPending}
+                    onClick={() => {
+                      setError(null);
+                      createMutation.mutate({
+                        name: `${d.scheduleName} ${d.periodKey}`,
+                        scheduleId: d.scheduleId,
+                        periodKey: d.periodKey,
+                      });
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    {t("start")}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {active.length > 0 ? (
         <section className="mb-6">
           <div className="mb-2 flex items-baseline justify-between gap-3">
@@ -193,6 +324,15 @@ export default function InventoryPage() {
                 dateLocale={dateLocale}
                 openLabel={t("open")}
                 statusLabel={t(`status.${c.status}` as "status.IN_PROGRESS")}
+                typeLabel={t(`type.${c.type ?? "FULL"}` as "type.FULL")}
+                extraBadges={[
+                  ...(c.progress?.recountCount
+                    ? [{ tone: "warning" as const, label: t("recountBadgeCount", { n: c.progress.recountCount }) }]
+                    : []),
+                  ...(c.awaitingHighApproval
+                    ? [{ tone: "primary" as const, label: t("awaitingHighBadge") }]
+                    : []),
+                ]}
                 startedLabel={t("startedAt")}
                 staleOpenDays={staleOpenDays}
                 progressLabel={t("progressLabel", {
@@ -223,7 +363,100 @@ export default function InventoryPage() {
             </p>
           </div>
         </CardHeader>
-        <CardBody className="flex flex-wrap items-end gap-3">
+        <CardBody className="space-y-4">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("typeLabel")}>
+            {INVENTORY_COUNT_TYPES.map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={type === key}
+                onClick={() => setType(key)}
+                className={cn(
+                  "rounded-[var(--radius-sm)] border px-3 py-2 text-left transition-colors",
+                  type === key
+                    ? "border-[var(--primary)] bg-[var(--primary-muted)]"
+                    : "border-[var(--border)] hover:border-[var(--primary)]"
+                )}
+              >
+                <div
+                  className={cn(
+                    "text-sm font-semibold",
+                    type === key ? "text-[var(--primary)]" : "text-[var(--text)]"
+                  )}
+                >
+                  {t(`type.${key}` as "type.FULL")}
+                </div>
+                <div className="mt-0.5 max-w-[16rem] text-[11px] text-[var(--text-muted)]">
+                  {t(`typeHint.${key}` as "typeHint.FULL")}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {type === "PARTIAL" ? (
+            <div className="space-y-1.5">
+              <Label>{t("categoriesLabel")}</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {(planning?.categories ?? []).map((c) => {
+                  const on = categoryIds.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setCategoryIds((ids) =>
+                          on ? ids.filter((x) => x !== c.id) : [...ids, c.id]
+                        )
+                      }
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                        on
+                          ? "border-[var(--primary)] bg-[var(--primary-muted)] text-[var(--primary)]"
+                          : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                      )}
+                    >
+                      {c.name} ({c.productCount})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {type === "CYCLE" ? (
+            <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-muted)]">
+              {planning ? (
+                planning.cycle.items.length === 0 ? (
+                  t("cycleNothingDue")
+                ) : (
+                  <>
+                    <div className="font-medium text-[var(--text)]">
+                      {t("cyclePreview", {
+                        n: planning.cycle.items.length,
+                        total: planning.cycle.totalDue,
+                        a: cycleByClass.A,
+                        b: cycleByClass.B,
+                        c: cycleByClass.C,
+                      })}
+                    </div>
+                    <div className="mt-1 line-clamp-2">
+                      {planning.cycle.items
+                        .slice(0, 12)
+                        .map((i) => `${i.name} (${i.abc})`)
+                        .join(", ")}
+                      {planning.cycle.items.length > 12 ? " …" : ""}
+                    </div>
+                  </>
+                )
+              ) : (
+                tc("loading")
+              )}
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[240px] flex-1 space-y-1.5">
             <Label htmlFor="inventory-name">{t("nameLabel")}</Label>
             <Input
@@ -238,13 +471,18 @@ export default function InventoryPage() {
             size="lg"
             onClick={() => {
               setError(null);
-              createMutation.mutate();
+              createMutation.mutate({
+                name,
+                type,
+                ...(type === "PARTIAL" ? { categoryIds } : {}),
+              });
             }}
-            disabled={createMutation.isPending || !name.trim()}
+            disabled={!canStart}
           >
             <Plus className="h-4 w-4" />
             {createMutation.isPending ? tc("loading") : t("start")}
           </Button>
+          </div>
         </CardBody>
       </Card>
 
@@ -309,7 +547,7 @@ export default function InventoryPage() {
                         dateLocale={dateLocale}
                         openLabel={t("open")}
                         statusLabel={t(`status.${c.status}` as "status.CLOSED")}
-                        period={periodLabel(c, dateLocale)}
+                        period={`${t(`type.${c.type ?? "FULL"}` as "type.FULL")} · ${c.periodKey ?? periodLabel(c, dateLocale)}`}
                         labels={{
                           warehouse: t("centralWarehouse"),
                           createdBy: t("createdBy"),
@@ -386,6 +624,8 @@ function ActiveCountCard({
   dateLocale,
   openLabel,
   statusLabel,
+  typeLabel,
+  extraBadges,
   startedLabel,
   staleOpenDays,
   progressLabel,
@@ -397,6 +637,8 @@ function ActiveCountCard({
   dateLocale: string;
   openLabel: string;
   statusLabel: string;
+  typeLabel: string;
+  extraBadges: { tone: "warning" | "primary"; label: string }[];
   startedLabel: string;
   staleOpenDays: number;
   progressLabel: string;
@@ -417,8 +659,14 @@ function ActiveCountCard({
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={statusTone(count.status)}>{statusLabel}</Badge>
+              <Badge>{typeLabel}</Badge>
+              {extraBadges.map((b) => (
+                <Badge key={b.label} tone={b.tone}>
+                  {b.label}
+                </Badge>
+              ))}
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">
-                {periodLabel(count, dateLocale)}
+                {count.periodKey ?? periodLabel(count, dateLocale)}
               </span>
               {stale ? (
                 <Badge tone="danger">{staleLabel}</Badge>

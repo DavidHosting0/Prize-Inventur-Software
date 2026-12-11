@@ -29,6 +29,8 @@ export async function GET() {
           warehouse: { select: { id: true, name: true, code: true } },
           createdBy: { select: { id: true, name: true, email: true } },
           _count: { select: { items: true } },
+          approvals: { select: { level: true } },
+          schedule: { select: { id: true, name: true } },
         },
         orderBy: { createdAt: "desc" },
         take: 50,
@@ -46,9 +48,13 @@ export async function GET() {
       items: items.map((c) => {
         const p = progress.get(c.id);
         const blind = isBlindCounter(user, settings, c.status);
+        const { approvals, ...rest } = c;
         return {
-          ...c,
+          ...rest,
+          awaitingHighApproval:
+            c.status === "REVIEW" && approvals.some((a) => a.level === 1),
           progress: {
+            recountCount: p?.recountCount ?? 0,
             itemCount: p?.itemCount ?? c._count.items,
             countedCount: p?.countedCount ?? 0,
             diffCount: blind ? null : (p?.diffCount ?? 0),

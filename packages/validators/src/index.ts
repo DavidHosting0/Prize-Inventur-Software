@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  INVENTORY_COUNT_TYPES,
+  INVENTORY_FREQUENCIES,
   PAYMENT_METHODS,
   SALE_DISCOUNT_TYPES,
   UNITS,
@@ -117,15 +119,62 @@ export const paySaleSchema = z.object({
 
 export const inventoryCountCreateSchema = z.object({
   name: z.string().min(1).max(200),
+  /** Full (Stichtag), partial (categories / products) or cycle (ABC). */
+  type: z.enum(INVENTORY_COUNT_TYPES).optional(),
   /** @deprecated Ignored — counts always use the central Lager. */
   warehouseId: z.string().cuid().optional().nullable(),
+  /** @deprecated Use categoryIds. */
   categoryId: z.string().cuid().optional().nullable(),
-  productIds: z.array(z.string().cuid()).optional(),
+  categoryIds: z.array(z.string().cuid()).max(200).optional(),
+  productIds: z.array(z.string().cuid()).max(5000).optional(),
+  scheduleId: z.string().cuid().optional().nullable(),
+  periodKey: z.string().max(20).optional().nullable(),
 });
 
 export const inventoryCountItemSchema = z.object({
   productId: z.string().cuid(),
   countedQty: z.coerce.number().nonnegative(),
+  /** Count zone (cellar, bar …); none = whole Lager. */
+  zoneId: z.string().cuid().optional().nullable(),
+});
+
+/** Offline devices send what they counted in batches. */
+export const inventoryCountEntriesSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        clientId: z.string().min(8).max(64),
+        productId: z.string().cuid(),
+        quantity: z.coerce.number().nonnegative(),
+        zoneId: z.string().cuid().optional().nullable(),
+        countedAt: z.coerce.date().optional().nullable(),
+      })
+    )
+    .min(1)
+    .max(500),
+});
+
+export const inventoryReasonSchema = z.object({
+  productId: z.string().cuid(),
+  reasonCode: z.string().trim().max(120).nullable(),
+  reasonNote: z.string().max(500).optional().nullable(),
+});
+
+export const inventoryZoneSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const inventoryScheduleSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  type: z.enum(INVENTORY_COUNT_TYPES),
+  frequency: z.enum(INVENTORY_FREQUENCIES),
+  graceDays: z.coerce.number().int().min(0).max(60).default(5),
+  categoryCodes: z.array(z.string().trim().min(1).max(40)).max(100).default([]),
+  /** Empty = all hotels of the organization. */
+  hotelIds: z.array(z.string().cuid()).max(500).default([]),
+  isActive: z.boolean().default(true),
 });
 
 export const stockAdjustSchema = z.object({

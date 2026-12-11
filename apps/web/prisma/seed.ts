@@ -20,8 +20,12 @@ async function main() {
   await prisma.posCategory.deleteMany();
   await prisma.cashSession.deleteMany();
   await prisma.cashRegister.deleteMany();
+  await prisma.inventoryCountEntry.deleteMany();
+  await prisma.inventoryCountApproval.deleteMany();
   await prisma.inventoryCountItem.deleteMany();
   await prisma.inventoryCount.deleteMany();
+  await prisma.inventorySchedule.deleteMany();
+  await prisma.inventoryZone.deleteMany();
   await prisma.inventoryMovement.deleteMany();
   await prisma.stockLevel.deleteMany();
   await prisma.recipeItem.deleteMany();
@@ -159,6 +163,8 @@ async function main() {
       "dashboard.view",
       "reports.view",
       "settings.manage",
+      "inventory.view",
+      "inventory.approve_high",
     ],
     "GROUP"
   );
@@ -320,7 +326,7 @@ async function main() {
     })),
   });
 
-  await prisma.user.create({
+  const groupAdmin = await prisma.user.create({
     data: {
       email: "group.admin@prize-radisson.ch",
       username: "groupadmin",
@@ -1113,6 +1119,29 @@ async function main() {
       },
     });
   }
+
+  // Count zones: where the Lager is counted (several people at once).
+  for (const h of [hotel, hotel2]) {
+    await prisma.inventoryZone.createMany({
+      data: ["Keller", "Kühlraum", "Bar", "Minibar-Lager"].map((name, i) => ({
+        hotelId: h.id,
+        name,
+        sortOrder: i,
+      })),
+    });
+  }
+
+  // Group inventory calendar: month-end count in every hotel.
+  await prisma.inventorySchedule.create({
+    data: {
+      organizationId: org.id,
+      name: "Monatsinventur",
+      type: "FULL",
+      frequency: "MONTHLY",
+      graceDays: 5,
+      createdById: groupAdmin.id,
+    },
+  });
 
   console.log("Seed complete.");
   console.log("GROUP: group.admin@prize-radisson.ch / Demo123!");

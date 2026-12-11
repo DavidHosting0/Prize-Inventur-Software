@@ -72,7 +72,78 @@ export function parseInventorySettings(
       typeof row.blindCount === "boolean"
         ? row.blindCount
         : DEFAULT_INVENTORY_SETTINGS.blindCount,
+    fourEyesApproval:
+      typeof row.fourEyesApproval === "boolean"
+        ? row.fourEyesApproval
+        : DEFAULT_INVENTORY_SETTINGS.fourEyesApproval,
+    recountThresholdValue: amount(
+      row.recountThresholdValue,
+      DEFAULT_INVENTORY_SETTINGS.recountThresholdValue
+    ),
+    recountThresholdPercent: Math.min(
+      100,
+      amount(
+        row.recountThresholdPercent,
+        DEFAULT_INVENTORY_SETTINGS.recountThresholdPercent
+      )
+    ),
+    reasonThresholdValue: amount(
+      row.reasonThresholdValue,
+      DEFAULT_INVENTORY_SETTINGS.reasonThresholdValue
+    ),
+    highApprovalThreshold: amount(
+      row.highApprovalThreshold,
+      DEFAULT_INVENTORY_SETTINGS.highApprovalThreshold
+    ),
+    varianceReasons: parseReasons(row.varianceReasons),
+    cycleIntervalDays: parseCycleDays(row.cycleIntervalDays),
+    cycleMaxItems: Math.min(
+      500,
+      Math.max(
+        1,
+        Math.round(
+          asFiniteNumber(
+            row.cycleMaxItems,
+            DEFAULT_INVENTORY_SETTINGS.cycleMaxItems
+          )
+        )
+      )
+    ),
   };
+}
+
+/** Money or percent threshold: ≥ 0, 0 means off. */
+function amount(value: unknown, fallback: number): number {
+  const n = asFiniteNumber(value, fallback);
+  return n >= 0 ? Number(n.toFixed(2)) : fallback;
+}
+
+function parseReasons(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [...DEFAULT_INVENTORY_SETTINGS.varianceReasons];
+  }
+  const reasons = raw
+    .filter((r): r is string => typeof r === "string")
+    .map((r) => r.trim().slice(0, 120))
+    .filter(Boolean);
+  const unique = [...new Set(reasons)].slice(0, 40);
+  return unique.length > 0
+    ? unique
+    : [...DEFAULT_INVENTORY_SETTINGS.varianceReasons];
+}
+
+function parseCycleDays(raw: unknown): InventorySettingsJson["cycleIntervalDays"] {
+  const fallback = DEFAULT_INVENTORY_SETTINGS.cycleIntervalDays;
+  const row =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const days = (key: "A" | "B" | "C") =>
+    Math.min(
+      730,
+      Math.max(1, Math.round(asFiniteNumber(row[key], fallback[key])))
+    );
+  return { A: days("A"), B: days("B"), C: days("C") };
 }
 
 export async function getHotelInventorySettings(

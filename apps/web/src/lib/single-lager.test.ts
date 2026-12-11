@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import {
   createPendingSale,
@@ -18,6 +18,24 @@ import { CENTRAL_WAREHOUSE_CODE } from "./warehouse";
 import type { SessionUser } from "./rbac";
 
 const prisma = new PrismaClient();
+
+// These tests are about cut-off and valuation. The Phase 1 controls
+// (recount, reasons, four eyes, high approval) are tested in
+// inventory-controls.test.ts, so they are switched off here.
+vi.mock("./inventory-settings", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("./inventory-settings")>();
+  return {
+    ...mod,
+    getHotelInventorySettings: async (hotelId: string) => ({
+      ...(await mod.getHotelInventorySettings(hotelId)),
+      fourEyesApproval: false,
+      recountThresholdValue: 0,
+      recountThresholdPercent: 0,
+      reasonThresholdValue: Number.MAX_SAFE_INTEGER,
+      highApprovalThreshold: 0,
+    }),
+  };
+});
 
 describe("single central Lager architecture", () => {
   let user: SessionUser;

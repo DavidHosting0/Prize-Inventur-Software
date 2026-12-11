@@ -112,7 +112,8 @@
       "groupAiConfig": "KI-Konfiguration",
       "groupApiConfig": "API-Konfiguration",
       "groupSettings": "Systemeinstellungen",
-      "groupAuditLogs": "Audit-Protokoll"
+      "groupAuditLogs": "Audit-Protokoll",
+      "groupInventory": "Inventurkalender"
     },
     "demoBadge": "Demo",
     "demoHint": "Demo-Seite mit festen Beispieldaten, nicht mit den Daten Ihres Hotels"
@@ -443,7 +444,20 @@
       "COUNT_ALREADY_CLOSED": "Inventur ist bereits abgeschlossen.",
       "COUNT_NOT_FOUND": "Inventur nicht gefunden.",
       "COUNT_NOT_EDITABLE": "Inventur kann nicht bearbeitet werden.",
-      "INVALID_QUANTITY": "Die Menge muss 0 oder größer sein."
+      "INVALID_QUANTITY": "Die Menge muss 0 oder größer sein.",
+      "RECOUNT_PENDING": "Es sind noch Positionen nachzuzählen.",
+      "FOUR_EYES_REQUIRED": "Wer mitgezählt hat, kann nicht freigeben. Bitte eine andere Person freigeben lassen.",
+      "REASONS_MISSING": "Bitte zuerst für alle größeren Differenzen einen Grund angeben.",
+      "HIGH_APPROVAL_REQUIRED": "Die Freigabe durch Direktion oder Konzern steht noch aus.",
+      "INVALID_REASON": "Unbekannter Differenzgrund.",
+      "ZONE_NOT_FOUND": "Zone nicht gefunden.",
+      "PRODUCT_NOT_FOUND": "Artikel nicht gefunden.",
+      "PARTIAL_SCOPE_REQUIRED": "Bitte mindestens eine Kategorie wählen.",
+      "NOTHING_DUE": "Im Moment ist kein Artikel für die permanente Inventur fällig.",
+      "NO_PRODUCTS": "Für diese Auswahl gibt es keine aktiven Artikel.",
+      "COUNT_EXISTS_FOR_PERIOD": "Für diese Periode gibt es schon eine Inventur.",
+      "PERIOD_NOT_OPEN": "Diese Periode kann nicht mehr gezählt werden.",
+      "SCHEDULE_NOT_FOUND": "Konzern-Plan nicht gefunden."
     },
     "stats": {
       "active": "Offen / in Arbeit",
@@ -461,7 +475,59 @@
     "cancelCount": "Inventur stornieren",
     "cancelCountConfirm": "Inventur stornieren? Der Bestand bleibt unverändert, die Zählungen werden verworfen.",
     "cancelledHint": "Diese Inventur wurde storniert. Der Bestand wurde nicht verändert.",
-    "blindHint": "Blindzählung: Zählen Sie, was physisch vorhanden ist. Systemmenge und Differenzen sieht erst die prüfende Person."
+    "blindHint": "Blindzählung: Zählen Sie, was physisch vorhanden ist. Systemmenge und Differenzen sieht erst die prüfende Person.",
+    "zoneLabel": "Zone",
+    "zoneNone": "Ganzes Lager (ohne Zone)",
+    "otherZones": "In anderen Zonen bereits gezählt: {qty}",
+    "tabRecount": "Nachzählen",
+    "recountBadge": "Nachzählen",
+    "recountedBadge": "nachgezählt",
+    "recountBadgeCount": "{n} nachzählen",
+    "recountHint": "{n, plural, one {# Position hat} other {# Positionen haben}} eine große Differenz und {n, plural, one {muss} other {müssen}} nachgezählt werden. Die zweite Zählung ersetzt die erste.",
+    "recountStarted": "{n, plural, one {# Position hat} other {# Positionen haben}} eine große Differenz. Bitte nachzählen, dann erneut zur Prüfung geben.",
+    "awaitingHighApproval": "Erste Freigabe erteilt. Wegen der Gesamtdifferenz von {amount} muss die Direktion oder der Konzern endgültig freigeben.",
+    "awaitingHighBadge": "Wartet auf Direktion",
+    "approveHigh": "Endgültig freigeben",
+    "approvalRecorded": "Ihre Freigabe ist erfasst. Die Inventur wartet jetzt auf die Freigabe durch Direktion oder Konzern.",
+    "fourEyesHint": "Sie haben bei dieser Inventur mitgezählt. Freigeben muss eine andere Person (Vier-Augen-Prinzip).",
+    "reasonsMissingHint": "{n, plural, one {# Differenz braucht} other {# Differenzen brauchen}} noch einen Grund, bevor die Inventur abgeschlossen werden kann.",
+    "reason": "Grund",
+    "reasonNone": "Grund wählen …",
+    "reasonNote": "Notiz (optional)",
+    "countedBy": "Gezählt von",
+    "noCountersYet": "noch niemand",
+    "submittedBy": "Zur Prüfung gegeben von",
+    "approvals": "Freigaben",
+    "approvalLevel1": "Prüfung",
+    "approvalLevel2": "Direktion / Konzern",
+    "exportPdf": "Protokoll (PDF)",
+    "exportExcel": "Excel",
+    "period": "Periode {key}",
+    "type": {
+      "FULL": "Stichtagsinventur",
+      "PARTIAL": "Teilinventur",
+      "CYCLE": "Permanente Inventur (ABC)"
+    },
+    "typeHint": {
+      "FULL": "Alle aktiven Artikel des Lagers.",
+      "PARTIAL": "Nur ausgewählte Kategorien.",
+      "CYCLE": "Fällige Artikel nach ABC-Klasse: A oft, C selten."
+    },
+    "typeLabel": "Inventurart",
+    "categoriesLabel": "Kategorien",
+    "cycleNothingDue": "Im Moment ist kein Artikel für die permanente Inventur fällig.",
+    "cyclePreview": "{n} Artikel werden gezählt (von {total} fälligen): A {a}, B {b}, C {c}",
+    "dueTitle": "Fällige Inventuren",
+    "dueHint": "Vom Konzern geplant",
+    "dueBy": "fällig bis {date}",
+    "calendarStatus": {
+      "CLOSED": "Abgeschlossen",
+      "REVIEW": "In Prüfung",
+      "IN_PROGRESS": "In Zählung",
+      "DUE": "Fällig",
+      "OVERDUE": "Überfällig",
+      "UPCOMING": "Geplant"
+    }
   },
   "goodsReceipt": {
     "title": "Wareneingang",
@@ -728,7 +794,41 @@
       "reset": "Standard wiederherstellen",
       "singleWarehouseNote": "Alle Artikel liegen softwareseitig in einem zentralen Lager. Inventuren zählen immer dagegen.",
       "blindCount": "Blindzählung",
-      "blindCountHint": "Zählende sehen weder Systemmenge noch Differenz, solange die Inventur offen ist. Nur wer Inventuren abschließen darf, sieht sie."
+      "blindCountHint": "Zählende sehen weder Systemmenge noch Differenz, solange die Inventur offen ist. Nur wer Inventuren abschließen darf, sieht sie.",
+      "controlTitle": "Kontrolle und Freigabe",
+      "controlHint": "Wann nachgezählt wird, wann ein Grund nötig ist und wer freigibt.",
+      "fourEyes": "Vier-Augen-Prinzip",
+      "fourEyesHint": "Wer bei einer Inventur mitgezählt hat, kann sie nicht freigeben.",
+      "recountValue": "Nachzählen ab Wertdifferenz",
+      "recountValueHint": "Positionen mit mindestens dieser Wertdifferenz werden einmal nachgezählt. 0 = aus.",
+      "recountPercent": "Nachzählen ab Mengendifferenz (%)",
+      "recountPercentHint": "Zusätzlich nach Prozent der Sollmenge. 0 = aus.",
+      "reasonValue": "Grund nötig ab Wertdifferenz",
+      "reasonValueHint": "Darunter ist kein Grund nötig. 0 = jede Differenz braucht einen Grund.",
+      "highApproval": "Freigabe durch Direktion / Konzern ab",
+      "highApprovalHint": "Summe aller Wertdifferenzen (absolut). Darüber gibt die Direktion oder der Konzern endgültig frei. 0 = aus.",
+      "varianceReasons": "Differenzgründe",
+      "varianceReasonsHint": "Auswahl bei der Prüfung. Klicken entfernt einen Grund.",
+      "newVarianceReason": "Neuer Grund",
+      "addVarianceReason": "Hinzufügen",
+      "removeReason": "Entfernen",
+      "cycleTitle": "Permanente Inventur (ABC)",
+      "cycleHint": "Wie oft Artikel je ABC-Klasse gezählt werden (Tage) und wie viele höchstens pro Zählung. A = 80 % des Verbrauchswerts der letzten 90 Tage.",
+      "cycleClass": "Klasse {cls} (Tage)",
+      "cycleMaxItems": "Artikel pro Zählung"
+    },
+    "zones": {
+      "title": "Zählzonen",
+      "hint": "Bereiche, in denen gleichzeitig gezählt wird, z. B. Keller, Kühlraum, Bar. Die Mengen aller Zonen werden je Artikel addiert.",
+      "empty": "Noch keine Zonen. Ohne Zonen wird das ganze Lager auf einmal gezählt.",
+      "newZone": "Neue Zone",
+      "add": "Hinzufügen",
+      "inactive": "inaktiv",
+      "activate": "Aktivieren",
+      "deactivate": "Deaktivieren",
+      "delete": "Löschen",
+      "deleteConfirm": "Zone „{name}“ löschen? Wurde darin schon gezählt, wird sie nur deaktiviert.",
+      "exists": "Diese Zone gibt es schon."
     }
   },
   "notifications": {
@@ -1297,6 +1397,47 @@
       "title": "Demo mit Beispieldaten.",
       "text": "Diese Seite zeigt feste Beispielwerte zur Vorschau. Die Zahlen stammen nicht aus Ihrem Hotel oder Konzern und eignen sich nicht für Entscheidungen oder Berichte.",
       "actionDisabled": "In der Demo nicht verfügbar"
+    }
+  },
+  "groupInventory": {
+    "title": "Inventurkalender",
+    "subtitle": "Geplante Inventuren aller Hotels mit aktuellem Stand",
+    "newSchedule": "Neuer Plan",
+    "editSchedule": "Plan bearbeiten",
+    "kpiClosed": "Abgeschlossen",
+    "kpiOpen": "Offen",
+    "kpiOverdue": "Überfällig",
+    "emptyTitle": "Noch kein Inventurplan",
+    "emptyHint": "Legen Sie fest, wann die Hotels zählen, z. B. monatlich zum Monatsende. Fällige Inventuren erscheinen dann direkt in der Inventur jedes Hotels.",
+    "hotel": "Hotel",
+    "dueBy": "fällig bis {date}",
+    "openCount": "Öffnen",
+    "graceDays": "{n} Tage Nachfrist",
+    "frequency": {
+      "WEEKLY": "Wöchentlich",
+      "MONTHLY": "Monatlich",
+      "QUARTERLY": "Quartalsweise",
+      "YEARLY": "Jährlich"
+    },
+    "schedulesTitle": "Pläne",
+    "inactive": "inaktiv",
+    "allHotels": "Alle Hotels",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "deleteConfirm": "Plan „{name}“ löschen? Bereits gezählte Inventuren bleiben erhalten.",
+    "name": "Name",
+    "namePlaceholder": "z. B. Monatsinventur",
+    "type": "Art",
+    "frequencyLabel": "Rhythmus",
+    "graceDaysLabel": "Nachfrist (Tage)",
+    "active": "Aktiv",
+    "categories": "Kategorien (Teilinventur)",
+    "hotels": "Hotels",
+    "hotelsHint": "Keine Auswahl = alle Hotels, auch neue.",
+    "errors": {
+      "PARTIAL_SCOPE_REQUIRED": "Bitte mindestens eine Kategorie wählen.",
+      "HOTEL_NOT_FOUND": "Ein gewähltes Hotel gehört nicht zum Konzern.",
+      "SCHEDULE_NOT_FOUND": "Plan nicht gefunden."
     }
   }
 }

@@ -112,7 +112,8 @@
       "groupAiConfig": "AI Configuration",
       "groupApiConfig": "API Configuration",
       "groupSettings": "System Settings",
-      "groupAuditLogs": "Audit Logs"
+      "groupAuditLogs": "Audit Logs",
+      "groupInventory": "Count calendar"
     },
     "demoBadge": "Demo",
     "demoHint": "Demo page with fixed sample data, not your hotel's data"
@@ -443,7 +444,20 @@
       "COUNT_ALREADY_CLOSED": "Count is already closed.",
       "COUNT_NOT_FOUND": "Count not found.",
       "COUNT_NOT_EDITABLE": "Count cannot be edited.",
-      "INVALID_QUANTITY": "The quantity must be 0 or more."
+      "INVALID_QUANTITY": "The quantity must be 0 or more.",
+      "RECOUNT_PENDING": "Some lines still need to be recounted.",
+      "FOUR_EYES_REQUIRED": "Whoever counted cannot approve. Please ask someone else to approve.",
+      "REASONS_MISSING": "Give a reason for every larger variance first.",
+      "HIGH_APPROVAL_REQUIRED": "Approval by management or the group is still pending.",
+      "INVALID_REASON": "Unknown variance reason.",
+      "ZONE_NOT_FOUND": "Zone not found.",
+      "PRODUCT_NOT_FOUND": "Article not found.",
+      "PARTIAL_SCOPE_REQUIRED": "Choose at least one category.",
+      "NOTHING_DUE": "No article is due for the cycle count right now.",
+      "NO_PRODUCTS": "There are no active articles for this selection.",
+      "COUNT_EXISTS_FOR_PERIOD": "There is already a count for this period.",
+      "PERIOD_NOT_OPEN": "This period can no longer be counted.",
+      "SCHEDULE_NOT_FOUND": "Group schedule not found."
     },
     "stats": {
       "active": "Open / in progress",
@@ -461,7 +475,59 @@
     "cancelCount": "Cancel count",
     "cancelCountConfirm": "Cancel this count? Stock stays unchanged and the counted lines are discarded.",
     "cancelledHint": "This count was cancelled. Stock was not changed.",
-    "blindHint": "Blind count: count what is physically there. Only the reviewer sees system quantities and variances."
+    "blindHint": "Blind count: count what is physically there. Only the reviewer sees system quantities and variances.",
+    "zoneLabel": "Zone",
+    "zoneNone": "Whole store (no zone)",
+    "otherZones": "Already counted in other zones: {qty}",
+    "tabRecount": "Recount",
+    "recountBadge": "Recount",
+    "recountedBadge": "recounted",
+    "recountBadgeCount": "{n} to recount",
+    "recountHint": "{n, plural, one {# line has} other {# lines have}} a large variance and must be counted again. The second count replaces the first.",
+    "recountStarted": "{n, plural, one {# line has} other {# lines have}} a large variance. Count again, then submit for review again.",
+    "awaitingHighApproval": "First approval given. With a total variance of {amount}, management or the group must give final approval.",
+    "awaitingHighBadge": "Awaiting management",
+    "approveHigh": "Give final approval",
+    "approvalRecorded": "Your approval is recorded. The count now waits for approval by management or the group.",
+    "fourEyesHint": "You counted in this inventory. Someone else must approve it (four-eyes principle).",
+    "reasonsMissingHint": "{n, plural, one {# variance still needs} other {# variances still need}} a reason before the count can be closed.",
+    "reason": "Reason",
+    "reasonNone": "Choose a reason …",
+    "reasonNote": "Note (optional)",
+    "countedBy": "Counted by",
+    "noCountersYet": "nobody yet",
+    "submittedBy": "Submitted for review by",
+    "approvals": "Approvals",
+    "approvalLevel1": "Review",
+    "approvalLevel2": "Management / group",
+    "exportPdf": "Report (PDF)",
+    "exportExcel": "Excel",
+    "period": "Period {key}",
+    "type": {
+      "FULL": "Full count",
+      "PARTIAL": "Partial count",
+      "CYCLE": "Cycle count (ABC)"
+    },
+    "typeHint": {
+      "FULL": "All active articles in the store.",
+      "PARTIAL": "Selected categories only.",
+      "CYCLE": "Articles that are due by ABC class: A often, C rarely."
+    },
+    "typeLabel": "Count type",
+    "categoriesLabel": "Categories",
+    "cycleNothingDue": "No article is due for the cycle count right now.",
+    "cyclePreview": "{n} articles will be counted (of {total} due): A {a}, B {b}, C {c}",
+    "dueTitle": "Counts due",
+    "dueHint": "Planned by the group",
+    "dueBy": "due by {date}",
+    "calendarStatus": {
+      "CLOSED": "Closed",
+      "REVIEW": "In review",
+      "IN_PROGRESS": "Counting",
+      "DUE": "Due",
+      "OVERDUE": "Overdue",
+      "UPCOMING": "Planned"
+    }
   },
   "goodsReceipt": {
     "title": "Goods receipt",
@@ -728,7 +794,41 @@
       "reset": "Restore defaults",
       "singleWarehouseNote": "All articles are kept in one central warehouse. Counts always run against it.",
       "blindCount": "Blind count",
-      "blindCountHint": "People counting see neither system quantity nor variance while the count is open. Only those allowed to close counts see them."
+      "blindCountHint": "People counting see neither system quantity nor variance while the count is open. Only those allowed to close counts see them.",
+      "controlTitle": "Control and approval",
+      "controlHint": "When lines are recounted, when a reason is required and who approves.",
+      "fourEyes": "Four-eyes principle",
+      "fourEyesHint": "Whoever counted in an inventory cannot approve it.",
+      "recountValue": "Recount from value variance",
+      "recountValueHint": "Lines with at least this value variance are counted once more. 0 = off.",
+      "recountPercent": "Recount from quantity variance (%)",
+      "recountPercentHint": "In addition, by percent of the book quantity. 0 = off.",
+      "reasonValue": "Reason required from value variance",
+      "reasonValueHint": "Below this no reason is needed. 0 = every variance needs a reason.",
+      "highApproval": "Approval by management / group from",
+      "highApprovalHint": "Sum of all value variances (absolute). Above it, management or the group gives final approval. 0 = off.",
+      "varianceReasons": "Variance reasons",
+      "varianceReasonsHint": "Offered during review. Click a reason to remove it.",
+      "newVarianceReason": "New reason",
+      "addVarianceReason": "Add",
+      "removeReason": "Remove",
+      "cycleTitle": "Cycle count (ABC)",
+      "cycleHint": "How often articles of each ABC class are counted (days) and how many at most per count. A = 80 % of consumption value over the last 90 days.",
+      "cycleClass": "Class {cls} (days)",
+      "cycleMaxItems": "Articles per count"
+    },
+    "zones": {
+      "title": "Count zones",
+      "hint": "Areas counted at the same time, e.g. cellar, cold room, bar. Quantities of all zones are added up per article.",
+      "empty": "No zones yet. Without zones the whole store is counted at once.",
+      "newZone": "New zone",
+      "add": "Add",
+      "inactive": "inactive",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "delete": "Delete",
+      "deleteConfirm": "Delete zone “{name}”? If it was already counted in, it is only deactivated.",
+      "exists": "This zone already exists."
     }
   },
   "notifications": {
@@ -1297,6 +1397,47 @@
       "title": "Demo with sample data.",
       "text": "This page shows fixed sample values as a preview. The figures do not come from your hotel or group and must not be used for decisions or reports.",
       "actionDisabled": "Not available in the demo"
+    }
+  },
+  "groupInventory": {
+    "title": "Count calendar",
+    "subtitle": "Planned counts of all hotels with live status",
+    "newSchedule": "New schedule",
+    "editSchedule": "Edit schedule",
+    "kpiClosed": "Closed",
+    "kpiOpen": "Open",
+    "kpiOverdue": "Overdue",
+    "emptyTitle": "No count schedule yet",
+    "emptyHint": "Set when the hotels count, e.g. monthly at month end. Counts that are due then show up in each hotel's inventory page.",
+    "hotel": "Hotel",
+    "dueBy": "due by {date}",
+    "openCount": "Open",
+    "graceDays": "{n} days grace",
+    "frequency": {
+      "WEEKLY": "Weekly",
+      "MONTHLY": "Monthly",
+      "QUARTERLY": "Quarterly",
+      "YEARLY": "Yearly"
+    },
+    "schedulesTitle": "Schedules",
+    "inactive": "inactive",
+    "allHotels": "All hotels",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirm": "Delete schedule “{name}”? Counts already made are kept.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Month-end count",
+    "type": "Type",
+    "frequencyLabel": "Frequency",
+    "graceDaysLabel": "Grace period (days)",
+    "active": "Active",
+    "categories": "Categories (partial count)",
+    "hotels": "Hotels",
+    "hotelsHint": "No selection = all hotels, including new ones.",
+    "errors": {
+      "PARTIAL_SCOPE_REQUIRED": "Choose at least one category.",
+      "HOTEL_NOT_FOUND": "A selected hotel does not belong to the group.",
+      "SCHEDULE_NOT_FOUND": "Schedule not found."
     }
   }
 }

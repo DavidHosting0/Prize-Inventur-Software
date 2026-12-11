@@ -12,11 +12,14 @@ export function EnterHotelButton({
   hotelSlug,
   label,
   className,
+  path = "/dashboard",
 }: {
   hotelId: string;
   hotelSlug?: string;
   label?: string;
   className?: string;
+  /** Page inside the hotel to open, e.g. "/inventory/<id>". */
+  path?: string;
 }) {
   const t = useTranslations("group");
   const locale = useLocale();
@@ -45,10 +48,10 @@ export function EnterHotelButton({
       qc.clear();
       const slug = body.slug || hotelSlug;
       if (!slug) {
-        window.location.href = `/${locale}/dashboard`;
+        window.location.href = `/${locale}${path}`;
         return;
       }
-      window.location.href = hotelAppPath(slug, locale, "/dashboard");
+      window.location.href = hotelAppPath(slug, locale, path);
     },
   });
 
