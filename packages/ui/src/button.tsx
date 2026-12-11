@@ -24,6 +24,20 @@ const sizes: Record<Size, string> = {
   icon: "h-8 w-8 p-0 text-sm",
 };
 
+/** Button look for other elements, e.g. a link that acts as a button. */
+export function buttonClassName({
+  variant = "primary",
+  size = "md",
+  className,
+}: { variant?: Variant; size?: Size; className?: string } = {}) {
+  return cn(
+    "inline-flex items-center justify-center gap-2 rounded-[var(--radius-sm)] border font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg)]",
+    variants[variant],
+    sizes[size],
+    className
+  );
+}
+
 export function Button({
   className,
   variant = "primary",
@@ -37,12 +51,7 @@ export function Button({
 }) {
   return (
     <button
-      className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-[var(--radius-sm)] border font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg)]",
-        variants[variant],
-        sizes[size],
-        className
-      )}
+      className={buttonClassName({ variant, size, className })}
       {...props}
     >
       {children}

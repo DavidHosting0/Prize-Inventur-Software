@@ -991,7 +991,12 @@
     "action": "Aktion",
     "entity": "Entität",
     "user": "Benutzer",
-    "mixedCurrencies": "Die Hotels rechnen in verschiedenen Währungen ({currencies}). Ohne Wechselkurse werden keine Konzernsummen gebildet; die Werte stehen pro Hotel in der Tabelle."
+    "mixedCurrencies": "Die Hotels rechnen in verschiedenen Währungen ({currencies}). Ohne Wechselkurse werden keine Konzernsummen gebildet; die Werte stehen pro Hotel in der Tabelle.",
+    "allHotels": "Alle Hotels",
+    "groupOverview": "Konzernübersicht",
+    "searchHotels": "Hotel suchen",
+    "noMatch": "Kein Hotel gefunden",
+    "newTabHint": "Strg-Klick öffnet das Hotel in einem neuen Tab."
   },
   "posConfig": {
     "title": "Kassenkonfigurator",

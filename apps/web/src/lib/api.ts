@@ -6,8 +6,21 @@ import { headers } from "next/headers";
 import { verifyMobileToken } from "./mobile-auth";
 import { isAdminRole } from "./tenant";
 import { prisma } from "./db";
+import { applyRequestHotel } from "./request-hotel";
+import { HOTEL_SLUG_HEADER } from "./hotel-url";
 
+/**
+ * The signed-in user, in the hotel of the request: for group accounts the
+ * hotel of the URL the request comes from (see applyRequestHotel).
+ */
 export async function getSessionUser(): Promise<SessionUser | null> {
+  const user = await getSignedInUser();
+  if (!user) return null;
+  const slug = (await headers()).get(HOTEL_SLUG_HEADER);
+  return applyRequestHotel(user, slug);
+}
+
+async function getSignedInUser(): Promise<SessionUser | null> {
   const session = await auth();
   if (session?.user?.id) {
     const user = session.user as SessionUser;

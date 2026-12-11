@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
+import { ActiveHotelSession } from "@/components/active-hotel-session";
 
 export default async function GroupLayout({
   children,
@@ -18,5 +19,6 @@ export default async function GroupLayout({
   if (session.user.accountType !== "GROUP") {
     redirect(`/${locale}/dashboard`);
   }
-  return children;
+  // The group pages belong to no hotel, whatever the login last used.
+  return <ActiveHotelSession hotel={null}>{children}</ActiveHotelSession>;
 }

@@ -991,7 +991,12 @@
     "action": "Action",
     "entity": "Entity",
     "user": "User",
-    "mixedCurrencies": "The hotels use different currencies ({currencies}). Without exchange rates no group totals are added up; see the figures per hotel in the table."
+    "mixedCurrencies": "The hotels use different currencies ({currencies}). Without exchange rates no group totals are added up; see the figures per hotel in the table.",
+    "allHotels": "All hotels",
+    "groupOverview": "Group overview",
+    "searchHotels": "Search hotels",
+    "noMatch": "No hotel found",
+    "newTabHint": "Ctrl-click opens the hotel in a new tab."
   },
   "posConfig": {
     "title": "POS configurator",

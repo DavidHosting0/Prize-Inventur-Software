@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { getSessionUser } from "@/lib/api";
 import { hasPermission } from "@/lib/rbac";
 import { loadPosBootstrap } from "@/lib/pos-bootstrap";
 import { setRequestLocale } from "next-intl/server";
@@ -13,26 +13,26 @@ export default async function PosPage({
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const session = await auth();
-  if (!session?.user) return null;
-  if (!session.user.hotelId) {
+  const user = await getSessionUser();
+  if (!user) return null;
+  if (!user.hotelId) {
     redirect(
-      session.user.accountType === "GROUP"
+      user.accountType === "GROUP"
         ? `/${locale}/group/dashboard`
         : `/${locale}/login`
     );
   }
 
   const canDiscount =
-    session.user.roleCode === "ADMIN" ||
-    session.user.roleCode === "GROUP_ADMIN" ||
-    hasPermission(session.user, "pos.discount");
+    user.roleCode === "ADMIN" ||
+    user.roleCode === "GROUP_ADMIN" ||
+    hasPermission(user, "pos.discount");
   const canCreateProduct =
-    session.user.roleCode === "ADMIN" ||
-    session.user.roleCode === "GROUP_ADMIN" ||
-    hasPermission(session.user, "products.create");
+    user.roleCode === "ADMIN" ||
+    user.roleCode === "GROUP_ADMIN" ||
+    hasPermission(user, "products.create");
 
-  const bootstrap = await loadPosBootstrap(session.user.hotelId, {
+  const bootstrap = await loadPosBootstrap(user.hotelId, {
     canDiscount,
     canCreateProduct,
   });
@@ -40,8 +40,8 @@ export default async function PosPage({
   return (
     <PosTerminalClient
       bootstrap={bootstrap}
-      currency={session.user.currency}
-      hotelLocale={session.user.hotelLocale}
+      currency={user.currency}
+      hotelLocale={user.hotelLocale}
     />
   );
 }

@@ -1,9 +1,10 @@
-import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 import { headers } from "next/headers";
-import { prisma } from "@/lib/db";
-import { hotelAppPath, localeAppPath } from "@/lib/hotel-url";
+import { ActiveHotelSession } from "@/components/active-hotel-session";
+import { getSessionUser } from "@/lib/api";
+import { activeHotelOf } from "@/lib/request-hotel";
+import { HOTEL_SLUG_HEADER, hotelAppPath, localeAppPath } from "@/lib/hotel-url";
 
 /**
  * Counting on the phone: full screen, without the office navigation.
@@ -18,36 +19,24 @@ export default async function CountLayout({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getSessionUser();
+  if (!user?.id) {
     redirect(localeAppPath(locale, "/login"));
   }
-  if (
-    session.user.accountType === "GROUP" &&
-    (session.user.hotelId === null || session.user.hotelId === "")
-  ) {
-    redirect(localeAppPath(locale, "/group/dashboard"));
-  }
-
-  const urlSlug = (await headers()).get("x-hotel-slug");
+  const groupHome = localeAppPath(locale, "/group/dashboard");
+  const urlSlug = (await headers()).get(HOTEL_SLUG_HEADER);
   if (!urlSlug) {
-    if (session.user.hotelSlug) {
-      redirect(hotelAppPath(session.user.hotelSlug, locale, "/inventory"));
-    }
+    if (user.hotelSlug) redirect(hotelAppPath(user.hotelSlug, locale, "/inventory"));
+    if (user.accountType === "GROUP") redirect(groupHome);
     return children;
   }
-
-  const hotel = await prisma.hotel.findUnique({
-    where: { slug: urlSlug },
-    select: { id: true, organizationId: true },
-  });
-  const home = session.user.hotelSlug
-    ? hotelAppPath(session.user.hotelSlug, locale, "/inventory")
-    : localeAppPath(locale, "/group/dashboard");
-  if (!hotel || hotel.organizationId !== session.user.organizationId) {
-    redirect(home);
+  // The URL decides the hotel; a hotel the user may not open sends them home.
+  if (!user.hotelId || user.hotelSlug !== urlSlug.toLowerCase()) {
+    redirect(
+      user.accountType === "GROUP" || !user.hotelSlug
+        ? groupHome
+        : hotelAppPath(user.hotelSlug, locale, "/inventory")
+    );
   }
-  // The session's hotel decides the data: group users enter the hotel first.
-  if (session.user.hotelId !== hotel.id) redirect(home);
-  return children;
+  return <ActiveHotelSession hotel={activeHotelOf(user)}>{children}</ActiveHotelSession>;
 }
