@@ -4,8 +4,8 @@
   "description": "Bar POS und Hotel-Inventur",
   "start_url": "/de/pos",
   "display": "standalone",
-  "background_color": "#e8edf5",
-  "theme_color": "#0f172a",
+  "background_color": "#f3f5f8",
+  "theme_color": "#ffffff",
   "lang": "de",
   "icons": [
     {

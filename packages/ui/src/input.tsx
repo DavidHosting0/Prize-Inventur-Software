@@ -8,7 +8,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "h-9 w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]",
+        "h-9 w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none focus:border-[var(--primary)] focus:ring-[3px] focus:ring-[var(--primary-muted)]",
         className
       )}
       {...props}
@@ -23,7 +23,7 @@ export function Label({
   return (
     <label
       className={cn(
-        "mb-1.5 block text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]",
+        "mb-1.5 block text-[12.5px] font-medium text-[var(--text-muted)]",
         className
       )}
       {...props}

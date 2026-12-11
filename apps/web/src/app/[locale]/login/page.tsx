@@ -5,6 +5,7 @@ import { setRequestLocale } from "next-intl/server";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import Image from "next/image";
+import { LogoMark } from "@/components/logo-mark";
 import { hotelAppPath, localeAppPath } from "@/lib/hotel-url";
 
 export default async function LoginPage({
@@ -52,14 +53,7 @@ export default async function LoginPage({
         <div className="login-hero-scrim" aria-hidden />
         <div className="login-hero-content">
           <div className="login-hero-logo">
-            <Image
-              src="/icons/icon-192.png"
-              alt=""
-              width={40}
-              height={40}
-              className="login-hero-logo-mark"
-              priority
-            />
+            <LogoMark size={34} />
             <span>{t("panelEyebrow")}</span>
           </div>
           <div className="login-hero-copy">

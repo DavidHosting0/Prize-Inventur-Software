@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Building2, Check, ChevronsUpDown, LayoutGrid, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { areaFromBrowserPath, hotelAppPath, localeAppPath } from "@/lib/hotel-url";
+import { hotelColor, hotelInitials } from "@/lib/hotel-badge";
 
 type HotelRow = {
   id: string;
@@ -85,78 +86,87 @@ export function HotelSwitcher() {
 
   if (!isGroup) {
     // Hotel accounts: their hotel, no switching.
+    const name = session?.user?.hotelName ?? "";
     return (
-      <div className="chrome-btn hidden !min-h-[2.35rem] text-right tablet:inline-flex desktop:inline-flex">
-        <Building2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-        <span>
-          <div className="font-semibold leading-tight text-[var(--text)]">
-            {session?.user?.hotelName}
-          </div>
-          <div className="text-[10px] font-medium text-[var(--text-dim)]">
-            {session?.user?.currency}
-          </div>
+      <div className="workspace-btn pointer-events-none">
+        <HotelAvatar name={name} slug={currentSlug ?? name} />
+        <span className="min-w-0 mobile:hidden">
+          <b className="block max-w-[14rem] truncate text-[13px] font-semibold leading-tight">{name}</b>
+          <small className="block text-[11.5px] leading-tight text-[var(--text-dim)]">
+            {[t("hotelLabel"), session?.user?.currency].filter(Boolean).join(" · ")}
+          </small>
         </span>
       </div>
     );
   }
 
-  const title = currentSlug ? (current?.name ?? session?.user?.hotelName) : t("allHotels");
+  const title = currentSlug ? (current?.name ?? session?.user?.hotelName ?? "") : t("groupLabel");
   const subtitle = currentSlug
     ? [current?.city, session?.user?.currency].filter(Boolean).join(" · ")
-    : t("selectHotel");
+    : t("hotelCount", { n: list.length });
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative min-w-0" ref={ref}>
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="chrome-btn !min-h-[2.35rem] text-left"
+        className="workspace-btn"
       >
-        <Building2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-        <span className="min-w-0">
-          <div className="max-w-[12rem] truncate font-semibold leading-tight text-[var(--text)]">
-            {title}
-          </div>
-          <div className="text-[10px] font-medium text-[var(--text-dim)]">{subtitle}</div>
+        {currentSlug ? (
+          <HotelAvatar name={title} slug={currentSlug} />
+        ) : (
+          <span className="hotel-avatar bg-[var(--navy)]">
+            <Building2 className="h-3.5 w-3.5" />
+          </span>
+        )}
+        <span className="min-w-0 mobile:hidden">
+          <b className="block max-w-[14rem] truncate text-[13px] font-semibold leading-tight">{title}</b>
+          <small className="block text-[11.5px] leading-tight text-[var(--text-dim)]">{subtitle}</small>
         </span>
-        <ChevronsUpDown className="h-3.5 w-3.5 text-[var(--text-dim)]" />
+        <ChevronsUpDown className="h-4 w-4 shrink-0 text-[var(--text-dim)]" />
       </button>
       {open ? (
-        <div className="absolute right-0 z-50 mt-2 w-72 rounded-md border border-[var(--border)] bg-[var(--card)] shadow-xl">
-          {list.length > 5 ? (
-            <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
-              <Search className="h-3.5 w-3.5 text-[var(--text-dim)]" />
-              <input
-                ref={searchRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && shown[0]) {
-                    window.location.assign(hotelAppPath(shown[0].slug, locale, section));
-                  }
-                }}
-                placeholder={t("searchHotels")}
-                aria-label={t("searchHotels")}
-                className="w-full bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
-              />
-            </div>
-          ) : null}
+        <div className="popover absolute left-0 z-50 mt-2 w-[340px] max-w-[calc(100vw-2rem)]">
+          <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5">
+            <Search className="h-4 w-4 text-[var(--text-dim)]" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && shown[0]) {
+                  window.location.assign(hotelAppPath(shown[0].slug, locale, section));
+                }
+              }}
+              placeholder={t("searchHotels")}
+              aria-label={t("searchHotels")}
+              className="w-full bg-transparent text-[13px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)] focus-visible:outline-none"
+            />
+          </div>
+          <div className="popover-label">{t("groupLabel")}</div>
           <a
             href={localeAppPath(locale, "/group/dashboard")}
-            className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-sm hover:bg-[var(--sidebar-hover)]"
+            className="popover-item"
+            data-current={!currentSlug ? "true" : undefined}
           >
-            <LayoutGrid className="h-3.5 w-3.5 text-[var(--text-dim)]" />
-            <span className="flex-1 font-medium">{t("groupOverview")}</span>
-            {!currentSlug ? <Check className="h-3.5 w-3.5 text-[var(--accent)]" /> : null}
+            <span className="hotel-avatar bg-[var(--navy)]">
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{t("groupOverview")}</span>
+              <span className="block text-[11.5px] text-[var(--text-dim)]">{t("compareHotels")}</span>
+            </span>
+            {!currentSlug ? <Check className="h-4 w-4 text-[var(--primary)]" /> : null}
           </a>
-          <ul role="listbox" className="max-h-80 overflow-y-auto py-1">
+          <div className="popover-label">{t("hotelsLabel")}</div>
+          <ul role="listbox" className="max-h-80 overflow-y-auto pb-1.5">
             {hotels.isLoading ? (
-              <li className="px-3 py-2 text-xs text-[var(--text-dim)]">…</li>
+              <li className="px-4 py-2 text-xs text-[var(--text-dim)]">…</li>
             ) : null}
             {!hotels.isLoading && shown.length === 0 ? (
-              <li className="px-3 py-2 text-xs text-[var(--text-dim)]">
+              <li className="px-4 py-2 text-xs text-[var(--text-dim)]">
                 {list.length ? t("noMatch") : t("noHotels")}
               </li>
             ) : null}
@@ -167,25 +177,36 @@ export function HotelSwitcher() {
                   <a
                     href={hotelAppPath(h.slug, locale, section)}
                     aria-current={active ? "page" : undefined}
-                    className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--sidebar-hover)]"
+                    className="popover-item"
                   >
+                    <HotelAvatar name={h.name} slug={h.slug} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{h.name}</span>
-                      <span className="block text-xs text-[var(--text-dim)]">
+                      <span className="block text-[11.5px] text-[var(--text-dim)]">
                         {[h.city, h.currency].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    {active ? <Check className="h-3.5 w-3.5 text-[var(--accent)]" /> : null}
+                    {active ? <Check className="h-4 w-4 text-[var(--primary)]" /> : null}
                   </a>
                 </li>
               );
             })}
           </ul>
-          <div className="border-t border-[var(--border)] px-3 py-2 text-[11px] text-[var(--text-dim)]">
-            {t("newTabHint")}
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--subtle)] px-3.5 py-2 text-[11.5px] text-[var(--text-dim)]">
+            <span>{t("sameAreaHint")}</span>
+            <span className="text-right">{t("newTabHint")}</span>
           </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Coloured two-letter badge for a hotel. */
+export function HotelAvatar({ name, slug }: { name: string; slug: string }) {
+  return (
+    <span className="hotel-avatar" style={{ background: hotelColor(slug) }} aria-hidden="true">
+      {hotelInitials(name)}
+    </span>
   );
 }

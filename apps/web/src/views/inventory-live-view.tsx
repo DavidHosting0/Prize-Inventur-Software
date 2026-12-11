@@ -7,20 +7,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Barcode,
+  ClipboardList,
   Copy,
   MapPin,
-  Radio,
-  Smartphone,
+  QrCode as QrCodeIcon,
   Trash2,
   Undo2,
   Users,
 } from "lucide-react";
-import { Badge, Button, Card, CardHeader, cn } from "@prize/ui";
+import { Badge, Button, Card, CardTitle, buttonClassName, cn } from "@prize/ui";
 import { AppShell } from "@/components/app-shell";
 import { QrCode } from "@/components/qr-code";
 import { HotelLink } from "@/components/hotel-link";
 import { hotelAppPath } from "@/lib/hotel-url";
 import { formatMoney } from "@/lib/money";
+import { personInitials } from "@/lib/hotel-badge";
+
+type LiveTab = "zones" | "open" | "categories" | "learned";
 
 type Live = {
   id: string;
@@ -108,7 +111,9 @@ function useAgo() {
     if (s < 10) return t("justNow");
     if (s < 60) return rtf.format(-s, "second");
     if (s < 3600) return rtf.format(-Math.floor(s / 60), "minute");
-    return rtf.format(-Math.floor(s / 3600), "hour");
+    if (s < 86400) return rtf.format(-Math.floor(s / 3600), "hour");
+    if (s < 14 * 86400) return rtf.format(-Math.floor(s / 86400), "day");
+    return new Date(iso).toLocaleDateString(locale);
   };
 }
 
@@ -186,6 +191,22 @@ export function InventoryLiveView({ countId }: { countId: string }) {
     return `${window.location.origin}${hotelAppPath(slug, locale, `/count/${countId}`)}`;
   }, [session?.user?.hotelSlug, locale, countId]);
   const [copied, setCopied] = useState(false);
+  const [tab, setTab] = useState<LiveTab>("zones");
+  const [joinOpen, setJoinOpen] = useState(false);
+  useEffect(() => {
+    if (!joinOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest(".popover, [aria-expanded]")) {
+        setJoinOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [joinOpen]);
 
   const crumbs = [
     { label: tn("items.inventory"), href: "/inventory" },
@@ -212,317 +233,268 @@ export function InventoryLiveView({ countId }: { countId: string }) {
   const pct = data.totals.items ? Math.round((data.totals.counted / data.totals.items) * 100) : 0;
   const codePct = data.totals.items ? Math.round((data.totals.withCode / data.totals.items) * 100) : 0;
   const serverNow = new Date(data.now).getTime() + (now - dataUpdatedAt);
+  const zoneActive = (iso: string | null) => Boolean(iso) && serverNow - new Date(iso!).getTime() < 120_000;
+  const statusTone =
+    data.status === "IN_PROGRESS" ? "primary" : data.status === "REVIEW" ? "warning" : data.status === "CLOSED" ? "success" : "default";
+
+  const cells: { label: string; value: string; tone?: "warning" | "danger" }[] = [
+    { label: t("cell.items"), value: String(data.totals.items) },
+    { label: t("cell.counted"), value: String(data.totals.counted) },
+    { label: t("cell.open"), value: String(data.totals.open) },
+    {
+      label: t("cell.recount"),
+      value: String(data.totals.recount),
+      tone: data.totals.recount > 0 ? "warning" : undefined,
+    },
+    data.blind || data.totals.valueDiffAbs == null
+      ? {
+          label: t("cell.doubles"),
+          value: String(data.doubles.length),
+          tone: data.doubles.length > 0 ? "warning" : undefined,
+        }
+      : {
+          label: t("cell.diff"),
+          value: formatMoney(data.totals.valueDiffAbs, session?.user?.currency ?? "CHF"),
+        },
+  ];
+
+  const tabs: { id: LiveTab; label: string; count: number }[] = [
+    { id: "zones", label: t("tab.zones"), count: data.zones.length },
+    { id: "open", label: t("tab.open"), count: data.openTotal },
+    { id: "categories", label: t("tab.categories"), count: data.categories.length },
+    { id: "learned", label: t("tab.learned"), count: data.learned.length },
+  ];
 
   return (
     <AppShell
-      title={t("titleWithName", { name: data.name })}
-      subtitle={t("subtitle")}
+      title={data.name}
+      titleAddon={<Badge tone={statusTone}>{tStatus(data.status)}</Badge>}
+      subtitle={[
+        t("startedAgo", { ago: ago(data.startedAt, serverNow) }),
+        data.warehouseName,
+        data.blind ? t("blind") : null,
+        counting ? t("peopleNow", { n: data.totals.activeCounters }) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       breadcrumbs={crumbs}
       actions={
-        <div className="flex items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-              counting ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--border)] text-[var(--text-muted)]"
-            )}
-          >
-            <Radio className={cn("h-3.5 w-3.5", counting && "animate-pulse")} />
-            {counting ? t("live", { ago: ago(new Date(dataUpdatedAt).toISOString(), now) }) : tStatus(data.status)}
-          </span>
-          <HotelLink href={`/inventory/${countId}`}>
-            <Button size="sm" variant="secondary">
-              {t("toCount")}
-            </Button>
+        <>
+          {counting && joinUrl ? (
+            <div className="relative">
+              <Button variant="secondary" aria-expanded={joinOpen} onClick={() => setJoinOpen((v) => !v)}>
+                <QrCodeIcon className="h-4 w-4 text-[var(--text-muted)]" />
+                {t("connectPhone")}
+              </Button>
+              {joinOpen ? (
+                <div className="popover absolute right-0 top-[calc(100%+6px)] z-40 w-[280px] p-4 text-center">
+                  <div className="mb-1 text-[13px] font-semibold">{t("join")}</div>
+                  <p className="mb-3 text-[12px] text-[var(--text-muted)]">{t("joinHint")}</p>
+                  <div className="mx-auto mb-3 w-fit rounded-[var(--radius-sm)] border border-[var(--border)] bg-white p-2">
+                    <QrCode value={joinUrl} size={184} title={t("join")} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard?.writeText(joinUrl).catch(() => undefined);
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 1500);
+                    }}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--border)] px-3 py-1 text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
+                  >
+                    <Copy className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{copied ? t("copied") : joinUrl}</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <HotelLink href={`/inventory/${countId}`} className={buttonClassName()}>
+            <ClipboardList className="h-4 w-4" />
+            {t("toCount")}
           </HotelLink>
-        </div>
+        </>
       }
     >
-      {/* KPIs */}
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label={t("kpi.progress")} value={`${pct}%`} hint={t("kpi.progressHint", { counted: data.totals.counted, total: data.totals.items })}>
-          <Bar pct={pct} />
-        </Kpi>
-        <Kpi
-          label={t("kpi.counters")}
-          value={String(data.totals.activeCounters)}
-          hint={t("kpi.countersHint", { total: data.counters.length, entries: data.totals.entries })}
-        />
-        <Kpi label={t("kpi.barcodes")} value={`${codePct}%`} hint={t("kpi.barcodesHint", { with: data.totals.withCode, total: data.totals.items, learned: data.learned.length })}>
-          <Bar pct={codePct} tone="primary" />
-        </Kpi>
-        <Kpi
-          label={data.blind ? t("kpi.attention") : t("kpi.difference")}
-          value={
-            data.blind || data.totals.valueDiffAbs == null
-              ? String(data.doubles.length + data.totals.recount)
-              : formatMoney(data.totals.valueDiffAbs, session?.user?.currency ?? "CHF")
-          }
-          hint={t("kpi.attentionHint", { doubles: data.doubles.length, recount: data.totals.recount })}
-          tone={data.doubles.length + data.totals.recount > 0 ? "warn" : undefined}
-        />
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
-          {/* Zones */}
-          <Card>
-            <CardHeader>
-              <h2 className="flex items-center gap-2 text-sm font-semibold">
-                <MapPin className="h-4 w-4 text-[var(--primary)]" />
-                {t("zones")}
-              </h2>
-            </CardHeader>
-            {data.zones.length === 0 ? (
-              <Empty text={t("noEntries")} />
-            ) : (
-              <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-                {data.zones.map((z) => (
-                  <div key={z.id ?? "none"} className="rounded-[var(--radius)] border border-[var(--border)] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{z.name ?? t("noZone")}</span>
-                      <span className="text-xs text-[var(--text-muted)]">{ago(z.lastAt, serverNow)}</span>
-                    </div>
-                    <div className="mt-1 text-2xl font-semibold tabular-nums">{z.articles}</div>
-                    <div className="text-xs text-[var(--text-muted)]">{t("articlesCounted")}</div>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {z.people.map((p) => (
-                        <span key={p.id} className="rounded-full bg-[var(--border)] px-2 py-0.5 text-xs">
-                          {p.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+      <div className="space-y-4">
+        <Card className="grid grid-cols-2 overflow-hidden tablet:grid-cols-3 desktop:grid-cols-[1.7fr_repeat(5,1fr)]">
+          <div className="col-span-2 border-b border-[var(--border)] px-5 py-4 tablet:col-span-3 desktop:col-span-1 desktop:border-b-0 desktop:border-r">
+            <div className="mb-2.5 flex items-baseline justify-between">
+              <span className="text-[13px] font-medium text-[var(--text-muted)]">{t("progressTotal")}</span>
+              <span className="text-[15px] font-semibold tabular-nums">{pct} %</span>
+            </div>
+            <div className="progress" data-done={pct === 100 ? "true" : undefined}>
+              <span style={{ width: `${pct}%` }} />
+            </div>
+            <div className="mt-2 flex justify-between text-[12px] text-[var(--text-dim)]">
+              <span>{t("kpi.progressHint", { counted: data.totals.counted, total: data.totals.items })}</span>
+              <span className="tabular-nums">
+                {t("cell.codes")} {codePct} %
+              </span>
+            </div>
+          </div>
+          {cells.map((c, i) => (
+            <div
+              key={c.label}
+              className={cn(
+                "border-[var(--border)] px-5 py-4",
+                i < cells.length - 1 && "desktop:border-r",
+                "mobile:border-b mobile:odd:border-r tablet:border-b tablet:[&:not(:nth-child(3n+1))]:border-r desktop:border-b-0"
+              )}
+            >
+              <div className="text-[12.5px] text-[var(--text-muted)]">{c.label}</div>
+              <div
+                className={cn(
+                  "mt-1 text-[22px] font-semibold tabular-nums",
+                  c.tone === "warning" && "text-[var(--warning)]",
+                  c.tone === "danger" && "text-[var(--danger)]"
+                )}
+              >
+                {c.value}
               </div>
-            )}
-          </Card>
+            </div>
+          ))}
+        </Card>
 
-          {/* Feed */}
-          <Card>
-            <CardHeader>
-              <h2 className="text-sm font-semibold">{t("feed")}</h2>
-              <span className="text-xs text-[var(--text-muted)]">{t("feedHint")}</span>
-            </CardHeader>
-            {data.feed.length === 0 ? (
+        <nav className="tab-row">
+          {tabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              data-active={tab === item.id ? "true" : undefined}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+              <span className="ml-1.5 tabular-nums text-[var(--text-dim)]">{item.count}</span>
+            </button>
+          ))}
+        </nav>
+
+        {tab === "zones" ? (
+          data.zones.length === 0 ? (
+            <Card>
               <Empty text={t("noEntries")} />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-left text-[11px] uppercase tracking-wider text-[var(--text-dim)]">
-                    <tr>
-                      <th className="px-4 py-2">{t("col.time")}</th>
-                      <th className="px-4 py-2">{t("col.person")}</th>
-                      <th className="px-4 py-2">{t("col.zone")}</th>
-                      <th className="px-4 py-2">{t("col.article")}</th>
-                      <th className="px-4 py-2 text-right">{t("col.qty")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.feed.map((f) => (
-                      <tr
-                        key={f.id}
-                        className={cn(
-                          "border-t border-[var(--border)] transition-colors",
-                          fresh.has(f.id) && "bg-[var(--success)]/10"
-                        )}
-                      >
-                        <td className="whitespace-nowrap px-4 py-2 text-[var(--text-muted)]">{ago(f.countedAt, serverNow)}</td>
-                        <td className="px-4 py-2">{f.userName}</td>
-                        <td className="px-4 py-2 text-[var(--text-muted)]">{f.zoneName ?? "–"}</td>
-                        <td className="px-4 py-2 font-medium">{f.productName}</td>
-                        <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
-                          {f.qty} {f.unit === "BOTTLE" ? t("bottlesShort") : ""}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-
-          {/* Categories */}
-          <Card>
-            <CardHeader>
-              <h2 className="text-sm font-semibold">{t("categories")}</h2>
-            </CardHeader>
-            <div className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-2">
-              {data.categories.map((c) => {
-                const p = c.total ? Math.round((c.counted / c.total) * 100) : 0;
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2 desktop:grid-cols-4 [&>*]:min-w-0">
+              {data.zones.map((z) => {
+                const active = counting && zoneActive(z.lastAt);
                 return (
-                  <div key={c.id}>
-                    <div className="flex justify-between text-sm">
-                      <span>{c.name}</span>
-                      <span className="tabular-nums text-[var(--text-muted)]">
-                        {c.counted}/{c.total}
+                  <Card key={z.id ?? "none"} className="flex flex-col px-[18px] py-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-2 font-semibold">
+                        <MapPin className="h-4 w-4 shrink-0 text-[var(--text-dim)]" />
+                        <span className="truncate">{z.name ?? t("noZone")}</span>
                       </span>
+                      {counting ? (
+                        <Badge tone={active ? "primary" : "default"}>{active ? t("zoneActive") : t("zoneIdle")}</Badge>
+                      ) : null}
                     </div>
-                    <Bar pct={p} />
-                  </div>
+                    <div className="text-[24px] font-semibold tabular-nums leading-tight">{z.articles}</div>
+                    <div className="text-[12.5px] text-[var(--text-muted)]">{t("zoneArticles")}</div>
+                    <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+                      {z.people.length ? (
+                        <div className="flex">
+                          {z.people.slice(0, 5).map((p, i) => (
+                            <span
+                              key={p.id}
+                              title={p.name}
+                              className={cn(
+                                "user-avatar !h-6 !w-6 border-2 border-[var(--card)] !text-[9.5px]",
+                                i > 0 && "-ml-1.5"
+                              )}
+                            >
+                              {personInitials(p.name)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[12.5px] text-[var(--text-dim)]">{t("nobodyInZone")}</span>
+                      )}
+                      <span className="text-[12px] text-[var(--text-dim)]">{ago(z.lastAt, serverNow)}</span>
+                    </div>
+                  </Card>
                 );
               })}
             </div>
-          </Card>
+          )
+        ) : null}
 
-          {/* Open articles */}
-          <Card>
-            <CardHeader>
-              <h2 className="text-sm font-semibold">{t("open", { n: data.openTotal })}</h2>
-            </CardHeader>
+        {tab === "open" ? (
+          <Card className="overflow-hidden">
             {data.open.length === 0 ? (
               <Empty text={t("allCounted")} />
             ) : (
-              <ul className="grid gap-x-6 p-4 text-sm sm:grid-cols-2">
-                {data.open.map((o) => (
-                  <li key={o.itemId} className="flex items-center justify-between gap-2 border-b border-[var(--border)] py-1.5">
-                    <span className="min-w-0 truncate">
-                      {o.productName}
-                      <span className="ml-1 text-xs text-[var(--text-dim)]">{o.categoryName}</span>
-                    </span>
-                    <span className="flex shrink-0 gap-1">
-                      {o.recount ? <Badge tone="warning">{t("recount")}</Badge> : null}
-                      {!o.hasCode ? <Badge tone="default">{t("noBarcode")}</Badge> : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <table className="app-table">
+                <thead>
+                  <tr>
+                    <th className="!pl-[18px]">{t("col.article")}</th>
+                    <th>{t("colCategory")}</th>
+                    <th className="!pr-[18px]">{t("colStatus")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.open.map((o) => (
+                    <tr key={o.itemId}>
+                      <td className="!pl-[18px]">
+                        <div className="font-medium">{o.productName}</div>
+                        <div className="font-mono text-[11.5px] text-[var(--text-dim)]">{o.sku}</div>
+                      </td>
+                      <td className="text-[var(--text-muted)]">{o.categoryName}</td>
+                      <td className="!pr-[18px]">
+                        <span className="flex flex-wrap gap-1.5">
+                          {o.recount ? <Badge tone="warning">{t("recount")}</Badge> : <Badge>{t("statusOpen")}</Badge>}
+                          {!o.hasCode ? <Badge dot={false}>{t("noBarcode")}</Badge> : null}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
-          </Card>
-        </div>
-
-        <div className="space-y-4">
-          {/* Join with the phone */}
-          {counting && joinUrl ? (
-            <Card>
-              <CardHeader>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <Smartphone className="h-4 w-4 text-[var(--primary)]" />
-                  {t("join")}
-                </h2>
-              </CardHeader>
-              <div className="flex flex-col items-center gap-3 p-4 text-center">
-                <div className="rounded-lg bg-white p-2">
-                  <QrCode value={joinUrl} size={176} title={t("join")} />
-                </div>
-                <p className="text-sm text-[var(--text-muted)]">{t("joinHint")}</p>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await navigator.clipboard?.writeText(joinUrl).catch(() => undefined);
-                    setCopied(true);
-                    window.setTimeout(() => setCopied(false), 1500);
-                  }}
-                  className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-[var(--border)] px-3 py-1 text-xs text-[var(--text-muted)]"
-                >
-                  <Copy className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{copied ? t("copied") : joinUrl}</span>
-                </button>
+            {data.openTotal > data.open.length ? (
+              <div className="border-t border-[var(--border)] px-[18px] py-2.5 text-[12.5px] text-[var(--text-dim)]">
+                {t("open", { n: data.openTotal })}
               </div>
-            </Card>
-          ) : null}
-
-          {/* People */}
-          <Card>
-            <CardHeader>
-              <h2 className="flex items-center gap-2 text-sm font-semibold">
-                <Users className="h-4 w-4 text-[var(--primary)]" />
-                {t("people")}
-              </h2>
-            </CardHeader>
-            {data.counters.length === 0 ? (
-              <Empty text={t("nobodyYet")} />
-            ) : (
-              <ul className="divide-y divide-[var(--border)]">
-                {data.counters.map((c) => (
-                  <li key={c.id} className="flex items-center gap-3 px-4 py-2.5">
-                    <span
-                      className={cn(
-                        "h-2.5 w-2.5 shrink-0 rounded-full",
-                        c.active ? "bg-[var(--success)]" : "bg-[var(--border)]"
-                      )}
-                      title={c.active ? t("active") : t("idle")}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{c.name}</div>
-                      <div className="truncate text-xs text-[var(--text-muted)]">
-                        {c.zones.map((z) => z || t("noZone")).join(", ")} · {ago(c.lastAt, serverNow)}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-semibold tabular-nums">{c.articles}</div>
-                      <div className="text-[10px] uppercase text-[var(--text-dim)]">{t("articles")}</div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            ) : null}
           </Card>
+        ) : null}
 
-          {/* Maybe counted twice */}
-          {data.doubles.length > 0 ? (
-            <Card className="border-[var(--warning,#f59e0b)]/60">
-              <CardHeader>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <AlertTriangle className="h-4 w-4 text-[var(--warning,#f59e0b)]" />
-                  {t("doubles")}
-                </h2>
-              </CardHeader>
-              <p className="px-4 pt-3 text-xs text-[var(--text-muted)]">{t("doublesHint")}</p>
-              <ul className="divide-y divide-[var(--border)]">
-                {data.doubles.map((d) => (
-                  <li key={`${d.itemId}-${d.zoneName}`} className="px-4 py-3">
-                    <div className="font-medium">
-                      {d.productName}
-                      <span className="ml-1 text-xs text-[var(--text-muted)]">{d.zoneName ?? t("noZone")}</span>
-                    </div>
-                    <ul className="mt-1 space-y-1">
-                      {d.entries.map((e) => (
-                        <li key={e.id} className="flex items-center justify-between gap-2 text-sm">
-                          <span>
-                            {e.userName}: <b className="tabular-nums">{e.qty}</b>
-                            {d.unit === "BOTTLE" ? ` ${t("bottlesShort")}` : ""}
-                          </span>
-                          {canFix && counting ? (
-                            <button
-                              type="button"
-                              disabled={removeEntry.isPending}
-                              onClick={() => {
-                                if (window.confirm(t("removeEntryConfirm", { name: e.userName, qty: e.qty }))) {
-                                  removeEntry.mutate(e.id);
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--danger)]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              {t("removeEntry")}
-                            </button>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ) : null}
+        {tab === "categories" ? (
+          <Card className="grid gap-x-8 gap-y-4 px-[18px] py-4 tablet:grid-cols-2 desktop:grid-cols-3">
+            {data.categories.map((c) => {
+              const p = c.total ? Math.round((c.counted / c.total) * 100) : 0;
+              return (
+                <div key={c.id}>
+                  <div className="mb-1.5 flex justify-between text-[13px]">
+                    <span className="font-medium">{c.name}</span>
+                    <span className="tabular-nums text-[var(--text-muted)]">
+                      {c.counted} / {c.total}
+                    </span>
+                  </div>
+                  <div className="progress" data-done={p === 100 ? "true" : undefined}>
+                    <span style={{ width: `${p}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </Card>
+        ) : null}
 
-          {/* Learned barcodes */}
-          <Card>
-            <CardHeader>
-              <h2 className="flex items-center gap-2 text-sm font-semibold">
-                <Barcode className="h-4 w-4 text-[var(--primary)]" />
-                {t("learned", { n: data.learned.length })}
-              </h2>
-            </CardHeader>
+        {tab === "learned" ? (
+          <Card className="overflow-hidden">
             {data.learned.length === 0 ? (
               <Empty text={t("noLearned")} />
             ) : (
-              <ul className="divide-y divide-[var(--border)]">
+              <ul className="divide-y divide-[var(--border-subtle)]">
                 {data.learned.map((b) => (
-                  <li key={b.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  <li key={b.id} className="flex items-center gap-3 px-[18px] py-3 text-[13px]">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--primary-line)] bg-[var(--primary-muted)] text-[var(--primary)]">
+                      <Barcode className="h-4 w-4" />
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{b.productName}</div>
-                      <div className="truncate text-xs text-[var(--text-muted)]">
+                      <div className="truncate text-[12px] text-[var(--text-dim)]">
                         <span className="font-mono">{b.code}</span>
                         {b.packQty > 1 ? ` · ${t("pack", { n: b.packQty })}` : ""}
                         {b.userName ? ` · ${b.userName}` : ""}
@@ -537,7 +509,7 @@ export function InventoryLiveView({ countId }: { countId: string }) {
                             removeBarcode.mutate(b.id);
                           }
                         }}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--danger)]"
+                        className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-muted)] hover:text-[var(--danger)]"
                       >
                         <Undo2 className="h-3.5 w-3.5" />
                         {t("undo")}
@@ -548,51 +520,154 @@ export function InventoryLiveView({ countId }: { countId: string }) {
               </ul>
             )}
           </Card>
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-4 desktop:grid-cols-[1fr_380px] [&>*]:min-w-0">
+          <Card className="overflow-hidden">
+            <div className="flex items-start justify-between gap-3 px-[18px] pb-3 pt-4">
+              <CardTitle title={t("feed")} subtitle={t("feedHint")} />
+              <Badge tone={counting ? "success" : "default"}>
+                {counting ? t("live", { ago: ago(new Date(dataUpdatedAt).toISOString(), now) }) : tStatus(data.status)}
+              </Badge>
+            </div>
+            {data.feed.length === 0 ? (
+              <Empty text={t("noEntries")} />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="app-table whitespace-nowrap">
+                  <thead>
+                    <tr>
+                      <th className="!pl-[18px]">{t("col.article")}</th>
+                      <th>{t("col.zone")}</th>
+                      <th className="text-right">{t("col.qty")}</th>
+                      <th>{t("col.person")}</th>
+                      <th className="!pr-[18px] text-right">{t("col.time")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.feed.map((f) => (
+                      <tr key={f.id} className={cn("transition-colors", fresh.has(f.id) && "bg-[var(--success-muted)]")}>
+                        <td className="!pl-[18px] font-medium">{f.productName}</td>
+                        <td className="text-[var(--text-muted)]">{f.zoneName ?? "–"}</td>
+                        <td className="text-right tabular-nums">
+                          {f.qty} {f.unit === "BOTTLE" ? t("bottlesShort") : ""}
+                        </td>
+                        <td>
+                          <span className="inline-flex items-center gap-2">
+                            <span className="user-avatar !h-6 !w-6 !text-[9.5px]">{personInitials(f.userName)}</span>
+                            <span className="text-[var(--text-muted)]">{f.userName}</span>
+                          </span>
+                        </td>
+                        <td className="!pr-[18px] text-right text-[var(--text-dim)]">{ago(f.countedAt, serverNow)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <div className="space-y-4">
+            <Card>
+              <div className="flex items-start justify-between gap-3 px-[18px] pb-1 pt-4">
+                <CardTitle
+                  title={t("people")}
+                  subtitle={t("kpi.countersHint", { total: data.counters.length, entries: data.totals.entries })}
+                />
+                <Users className="h-4 w-4 text-[var(--text-dim)]" />
+              </div>
+              {data.counters.length === 0 ? (
+                <Empty text={t("nobodyYet")} />
+              ) : (
+                <ul className="px-[18px] pb-2">
+                  {data.counters.map((c, i) => (
+                    <li
+                      key={c.id}
+                      className={cn("flex items-center gap-3 py-2.5", i > 0 && "border-t border-[var(--border-subtle)]")}
+                    >
+                      <span className="relative">
+                        <span className="user-avatar !h-8 !w-8">{personInitials(c.name)}</span>
+                        <span
+                          className={cn(
+                            "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--card)]",
+                            c.active ? "bg-[var(--success-dot)]" : "bg-[var(--border-strong)]"
+                          )}
+                          title={c.active ? t("active") : t("idle")}
+                        />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[13px] font-medium">{c.name}</div>
+                        <div className="truncate text-[12px] text-[var(--text-dim)]">
+                          {c.zones.map((z) => z || t("noZone")).join(", ")} · {ago(c.lastAt, serverNow)}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[13px] font-semibold tabular-nums">{c.articles}</div>
+                        <div className="text-[11px] text-[var(--text-dim)]">{t("articles")}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            {data.doubles.length > 0 ? (
+              <Card className="border-[#f3e2c6]">
+                <div className="flex items-start gap-3 px-[18px] pb-2 pt-4">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#f3e2c6] bg-[var(--warning-muted)] text-[var(--warning)]">
+                    <AlertTriangle className="h-4 w-4" />
+                  </span>
+                  <CardTitle title={t("doubles")} subtitle={t("doublesHint")} />
+                </div>
+                <ul className="px-[18px] pb-3">
+                  {data.doubles.map((d, i) => (
+                    <li
+                      key={`${d.itemId}-${d.zoneName}`}
+                      className={cn("py-2.5", i > 0 && "border-t border-[var(--border-subtle)]")}
+                    >
+                      <div className="text-[13px] font-medium">
+                        {d.productName}
+                        <span className="ml-1.5 text-[12px] font-normal text-[var(--text-dim)]">
+                          {d.zoneName ?? t("noZone")}
+                        </span>
+                      </div>
+                      <ul className="mt-1 space-y-1">
+                        {d.entries.map((e) => (
+                          <li key={e.id} className="flex items-center justify-between gap-2 text-[12.5px]">
+                            <span className="text-[var(--text-muted)]">
+                              {e.userName}: <b className="tabular-nums text-[var(--text)]">{e.qty}</b>
+                              {d.unit === "BOTTLE" ? ` ${t("bottlesShort")}` : ""}
+                            </span>
+                            {canFix && counting ? (
+                              <button
+                                type="button"
+                                disabled={removeEntry.isPending}
+                                onClick={() => {
+                                  if (window.confirm(t("removeEntryConfirm", { name: e.userName, qty: e.qty }))) {
+                                    removeEntry.mutate(e.id);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--danger)]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                {t("removeEntry")}
+                              </button>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ) : null}
+          </div>
         </div>
       </div>
     </AppShell>
   );
 }
 
-function Kpi({
-  label,
-  value,
-  hint,
-  tone,
-  children,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: "warn";
-  children?: React.ReactNode;
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-[var(--radius)] border bg-[var(--card)] px-4 py-3",
-        tone === "warn" ? "border-[var(--warning,#f59e0b)]/60" : "border-[var(--border)]"
-      )}
-    >
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
-      {hint ? <div className="text-xs text-[var(--text-muted)]">{hint}</div> : null}
-      {children}
-    </div>
-  );
-}
-
-function Bar({ pct, tone = "success" }: { pct: number; tone?: "success" | "primary" }) {
-  return (
-    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
-      <div
-        className={cn("h-full rounded-full transition-all", tone === "success" ? "bg-[var(--success)]" : "bg-[var(--primary)]")}
-        style={{ width: `${pct}%` }}
-      />
-    </div>
-  );
-}
-
 function Empty({ text }: { text: string }) {
-  return <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">{text}</div>;
+  return <div className="px-4 py-8 text-center text-[13px] text-[var(--text-dim)]">{text}</div>;
 }

@@ -9,7 +9,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "h-9 w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]",
+        "h-9 w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-[3px] focus:ring-[var(--primary-muted)]",
         className
       )}
       {...props}

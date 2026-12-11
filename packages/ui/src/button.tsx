@@ -6,13 +6,13 @@ type Size = "sm" | "md" | "lg" | "icon";
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] border-transparent",
+    "bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] border-[var(--primary)] shadow-[var(--shadow-sm)]",
   secondary:
-    "bg-[var(--card)] text-[var(--text)] border-[var(--border)] hover:bg-[var(--card-hover)] hover:border-[#94a3b8]",
+    "bg-[var(--card)] text-[var(--text)] border-[var(--border)] shadow-[var(--shadow-sm)] hover:bg-[var(--card-hover)] hover:border-[var(--border-strong)]",
   ghost:
     "bg-transparent text-[var(--text-muted)] border-transparent hover:bg-[var(--card-hover)] hover:text-[var(--text)]",
   danger:
-    "bg-[var(--danger-muted)] text-[var(--danger)] border-[var(--danger)]/30 hover:bg-[var(--danger)] hover:text-white",
+    "bg-[var(--card)] text-[var(--danger)] border-[var(--border)] shadow-[var(--shadow-sm)] hover:bg-[var(--danger-muted)] hover:border-[var(--danger-dot)]",
   success:
     "bg-[var(--success)] text-white hover:bg-[var(--success-hover)] border-transparent",
 };

@@ -22,8 +22,7 @@ export type { LucideIcon };
 
 export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
   {
-    id: "overview",
-    titleKey: "sections.overview",
+    id: "main",
     items: [
       {
         href: "/group/dashboard",
@@ -33,6 +32,12 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         go: "d",
         alt: "1",
       },
+    ],
+  },
+  {
+    id: "hotels",
+    titleKey: "sections.hotels",
+    items: [
       {
         href: "/group/hotels",
         labelKey: "groupHotels",
@@ -42,18 +47,18 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         alt: "2",
       },
       {
+        href: "/group/inventory",
+        labelKey: "groupInventory",
+        icon: CalendarCheck,
+        go: "c",
+      },
+      {
         href: "/group/analytics",
         labelKey: "groupAnalytics",
         icon: BarChart3,
         primary: true,
         go: "a",
         alt: "3",
-      },
-      {
-        href: "/group/inventory",
-        labelKey: "groupInventory",
-        icon: CalendarCheck,
-        go: "c",
       },
     ],
   },
@@ -92,8 +97,8 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
     ],
   },
   {
-    id: "access",
-    titleKey: "sections.access",
+    id: "admin",
+    titleKey: "sections.admin",
     items: [
       {
         href: "/group/users",
@@ -109,13 +114,6 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         icon: Shield,
         go: "p",
       },
-    ],
-  },
-  {
-    id: "config",
-    titleKey: "sections.config",
-    collapsedByDefault: true,
-    items: [
       {
         href: "/group/ai-config",
         labelKey: "groupAiConfig",
@@ -129,16 +127,22 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         go: "e",
       },
       {
-        href: "/group/settings",
-        labelKey: "groupSettings",
-        icon: Settings,
-        go: ",",
-      },
-      {
         href: "/group/audit-logs",
         labelKey: "groupAuditLogs",
         icon: ScrollText,
         go: "l",
+      },
+    ],
+  },
+  {
+    id: "footer",
+    footer: true,
+    items: [
+      {
+        href: "/group/settings",
+        labelKey: "groupSettings",
+        icon: Settings,
+        go: ",",
       },
     ],
   },

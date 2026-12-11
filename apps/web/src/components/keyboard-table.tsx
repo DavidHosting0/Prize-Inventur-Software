@@ -31,6 +31,16 @@ export function KeyboardTable({
     <tbody
       ref={ref}
       className={cn(className)}
+      onClick={(e) => {
+        // A clicked row becomes the keyboard cursor too.
+        const row = (e.target as HTMLElement).closest<HTMLElement>("tr[data-kbd-row]");
+        if (!row) return;
+        const rows = Array.from(
+          ref.current?.querySelectorAll<HTMLElement>("tr[data-kbd-row]") ?? []
+        );
+        const index = rows.indexOf(row);
+        if (index >= 0) setActive(index);
+      }}
       onKeyDown={(e) => {
         const rows = Array.from(
           ref.current?.querySelectorAll<HTMLElement>("tr[data-kbd-row]") ?? []
