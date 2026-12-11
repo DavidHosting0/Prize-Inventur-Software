@@ -6,10 +6,15 @@ import {
   jsonError,
 } from "@/lib/api";
 import { requireHotelContext } from "@/lib/tenant";
-import { findProductByBarcode, normalizeBarcode } from "@/lib/barcode";
+import {
+  findProductByBarcode,
+  findProductOrPackByBarcode,
+  normalizeBarcode,
+} from "@/lib/barcode";
 
+/** ?packs=1: a case code is found too; packQty says how many units it holds. */
 export async function GET(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ code: string }> }
 ) {
   try {
@@ -22,12 +27,17 @@ export async function GET(
     const code = normalizeBarcode(decodeURIComponent(raw));
     if (!code) return jsonError("Artikel nicht gefunden", 404, "BARCODE_UNKNOWN");
 
-    const product = await findProductByBarcode(hotelId, code);
+    const withPacks = new URL(req.url).searchParams.get("packs") === "1";
+    const hit = withPacks
+      ? await findProductOrPackByBarcode(hotelId, code)
+      : await findProductByBarcode(hotelId, code).then((product) =>
+          product ? { product, packQty: 1 } : null
+        );
 
-    if (!product) return jsonError("Artikel nicht gefunden", 404, "BARCODE_UNKNOWN");
-    if (!product.isActive) return jsonError("Produkt deaktiviert", 400, "PRODUCT_INACTIVE");
+    if (!hit) return jsonError("Artikel nicht gefunden", 404, "BARCODE_UNKNOWN");
+    if (!hit.product.isActive) return jsonError("Produkt deaktiviert", 400, "PRODUCT_INACTIVE");
 
-    return NextResponse.json(product);
+    return NextResponse.json({ ...hit.product, packQty: hit.packQty });
   } catch (e) {
     if (isNextResponse(e)) return e;
     return jsonError("Server error", 500);

@@ -6,7 +6,8 @@ import { useSession } from "next-auth/react";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
-  ScanBarcode,
+  Radio,
+  Smartphone,
   CheckCircle2,
   ClipboardCheck,
   RotateCcw,
@@ -163,6 +164,11 @@ export default function InventoryDetailPage() {
       const res = await fetch(`/api/v1/inventory-counts/${params.id}`);
       if (!res.ok) throw new Error("Failed");
       return res.json();
+    },
+    // Several people count at once: keep their entries coming in.
+    refetchInterval: (q) => {
+      const status = (q.state.data as { status?: string } | undefined)?.status;
+      return status === "IN_PROGRESS" || status === "DRAFT" ? 10000 : false;
     },
   });
 
@@ -334,11 +340,13 @@ export default function InventoryDetailPage() {
     return rows.filter((i) => i.product.name.toLowerCase().includes(needle));
   }, [allItems, activeTab, q]);
 
-  /** What this zone already counted of an item in the current round. */
+  /** What I already counted of an item in this zone in the current round. */
   function zoneQtyMl(item: CountItem | undefined): number {
     if (!item) return 0;
     const list = entriesByItem.get(item.id) ?? [];
-    const own = list.find((e) => (e.zoneId ?? null) === zoneId);
+    const own = list.find(
+      (e) => (e.zoneId ?? null) === zoneId && e.userId === session?.user?.id
+    );
     if (own) return toNumber(own.quantity);
     // Counted before zones were used: one total without zone.
     if (list.length === 0 && !zoneId && item.round === 1 && item.countedQty != null) {
@@ -347,11 +355,14 @@ export default function InventoryDetailPage() {
     return 0;
   }
 
-  /** What the other zones counted of an item in the current round. */
+  /** What everybody else counted of an item (other zones and other people). */
   function otherZonesMl(itemId: string | null): number {
     if (!itemId) return 0;
     return (entriesByItem.get(itemId) ?? [])
-      .filter((e) => (e.zoneId ?? null) !== zoneId)
+      .filter(
+        (e) =>
+          (e.zoneId ?? null) !== zoneId || e.userId !== session?.user?.id
+      )
       .reduce((s, e) => s + toNumber(e.quantity), 0);
   }
 
@@ -389,7 +400,8 @@ export default function InventoryDetailPage() {
     setMessage(null);
     setUnknownCode(null);
     setError(null);
-    const result = await resolveBarcode(code);
+    // Case codes too: one scan of a case adds all its units.
+    const result = await resolveBarcode(code, { packs: true });
     if (result.status === "unknown") {
       setUnknownCode(result.code);
       setCurrent(null);
@@ -438,6 +450,9 @@ export default function InventoryDetailPage() {
     setQty(
       trackLiquid ? mlToBottleInput(countedMl, bottleContentMl) : countedMl
     );
+    if (result.packQty > 1) {
+      setQty((q) => Math.round((q + result.packQty) * 1000) / 1000);
+    }
   }
 
   if (!count) {
@@ -492,10 +507,18 @@ export default function InventoryDetailPage() {
   const headerActions = (
     <>
       {canEdit ? (
-        <HotelLink href={`/inventory/${params.id}/scanner`}>
+        <HotelLink href={`/count/${params.id}`}>
           <Button size="sm" variant="secondary">
-            <ScanBarcode className="h-4 w-4" />
-            {t("scannerMode")}
+            <Smartphone className="h-4 w-4" />
+            {t("countOnPhone")}
+          </Button>
+        </HotelLink>
+      ) : null}
+      {counting && !blind ? (
+        <HotelLink href={`/inventory/${params.id}/live`}>
+          <Button size="sm" variant="secondary">
+            <Radio className="h-4 w-4" />
+            {t("liveView")}
           </Button>
         </HotelLink>
       ) : null}

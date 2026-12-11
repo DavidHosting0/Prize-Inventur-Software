@@ -49,8 +49,10 @@ export function LoginForm() {
     if (!raw) return null;
     try {
       const url = new URL(raw, "http://local");
+      // Only paths of this site, never another host.
+      if (url.origin !== "http://local") return null;
       const path = url.pathname;
-      if (path.startsWith("/")) return path;
+      if (path.startsWith("/") && !path.startsWith("//")) return path;
     } catch {
       /* ignore */
     }

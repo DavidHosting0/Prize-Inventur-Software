@@ -146,7 +146,7 @@ export function InventoryScreen({ active }: { active: boolean }) {
     if (hotelId) await setDeviceZone(hotelId, id);
   }
 
-  /** What this zone counted of an article: the newest local entry, else the server's. */
+  /** What I counted of an article in this zone: the newest local entry, else the server's. */
   const countedHere = useCallback(
     (a: CountArticle): number | null => {
       if (!count) return null;
@@ -161,11 +161,15 @@ export function InventoryScreen({ active }: { active: boolean }) {
         .sort((x, y) => y.countedAt.localeCompare(x.countedAt))[0];
       if (local) return local.quantity;
       const server = count.entries.find(
-        (e) => e.itemId === a.itemId && e.round === a.round && (e.zoneId ?? null) === zoneId
+        (e) =>
+          e.itemId === a.itemId &&
+          e.round === a.round &&
+          (e.zoneId ?? null) === zoneId &&
+          e.userId === user?.id
       );
       return server ? toCountUnits(a, server.quantity) : null;
     },
-    [count, queue, zoneId]
+    [count, queue, zoneId, user?.id]
   );
 
   const filtered = useMemo(() => {
@@ -198,7 +202,11 @@ export function InventoryScreen({ active }: { active: boolean }) {
     const code = q.trim();
     if (!code) return;
     const exact = count.articles.find(
-      (a) => a.ean === code || a.barcode === code || a.sku.toLowerCase() === code.toLowerCase()
+      (a) =>
+        a.ean === code ||
+        a.barcode === code ||
+        (a.codes ?? []).includes(code) ||
+        a.sku.toLowerCase() === code.toLowerCase()
     );
     if (exact) {
       selectArticle(exact);

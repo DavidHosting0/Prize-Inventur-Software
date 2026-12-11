@@ -209,8 +209,9 @@ export type CountEntryResult = {
  *
  * Cut-off: the book quantity is frozen with the first entry of a round, so
  * sales and receipts that happen while the count is open are kept and not
- * counted twice. All zones of a round are added up; a new entry for the same
- * zone replaces the earlier one (a correction).
+ * counted twice. All entries of a round are added up: several people may
+ * count in the same zone at once, each with their own entry. A new entry of
+ * the same person in the same zone replaces their earlier one (a correction).
  */
 export async function recordCountEntry(
   user: SessionUser,
@@ -308,7 +309,9 @@ export async function recordCountEntry(
 
     const firstOfRound = entries.length === 0;
     const quantity = bottlesToMl(product, input.quantity);
-    const sameZone = entries.find((e) => (e.zoneId ?? null) === zoneId);
+    const sameZone = entries.find(
+      (e) => (e.zoneId ?? null) === zoneId && e.userId === user.id
+    );
 
     if (sameZone && sameZone.countedAt > countedAt) {
       // An offline device sent a count that was overtaken by a newer one.
@@ -322,7 +325,7 @@ export async function recordCountEntry(
     if (sameZone) {
       await tx.inventoryCountEntry.update({
         where: { id: sameZone.id },
-        data: { quantity, userId: user.id, countedAt, clientId },
+        data: { quantity, countedAt, clientId },
       });
     } else {
       await tx.inventoryCountEntry.create({
@@ -363,6 +366,97 @@ export async function recordCountEntry(
     });
     return { status: "saved", item: updated };
   });
+}
+
+/**
+ * Remove one count entry, e.g. an article two people counted on the same
+ * shelf. The line is added up again from the remaining entries; with none
+ * left it is open again (and due for its recount in round 2).
+ */
+export async function deleteCountEntry(
+  user: SessionUser,
+  countId: string,
+  entryId: string
+) {
+  assertSessionHotelId(user);
+  const hotelId = user.hotelId;
+  const result = await prisma.$transaction(async (tx) => {
+    const count = await tx.inventoryCount.findFirst({
+      where: { id: countId, hotelId },
+      select: { id: true, status: true },
+    });
+    if (!count) throw new Error("COUNT_NOT_FOUND");
+    if (!COUNTING_STATUSES.includes(count.status)) {
+      throw new Error("COUNT_NOT_EDITABLE");
+    }
+    const entry = await tx.inventoryCountEntry.findFirst({
+      where: { id: entryId, countId },
+    });
+    if (!entry) throw new Error("ENTRY_NOT_FOUND");
+    await tx.$queryRaw`SELECT "id" FROM "InventoryCountItem" WHERE "id" = ${entry.itemId} FOR UPDATE`;
+    await tx.inventoryCountEntry.delete({ where: { id: entry.id } });
+
+    const item = await tx.inventoryCountItem.findUniqueOrThrow({
+      where: { id: entry.itemId },
+      include: { product: true },
+    });
+    // An entry of an earlier round no longer counts: nothing to add up.
+    if (entry.round !== item.round) return { entry, item };
+
+    const rest = await tx.inventoryCountEntry.aggregate({
+      where: { itemId: item.id, round: item.round },
+      _sum: { quantity: true },
+      _count: { _all: true },
+    });
+    const updated =
+      rest._count._all === 0
+        ? await tx.inventoryCountItem.update({
+            where: { id: item.id },
+            data: {
+              countedQty: null,
+              difference: null,
+              valueDiff: null,
+              countedAt: null,
+              recountRequired: item.round > 1,
+            },
+            include: { product: true },
+          })
+        : await (async () => {
+            const counted = rest._sum.quantity ?? new Prisma.Decimal(0);
+            const difference = counted.sub(item.systemQty);
+            return tx.inventoryCountItem.update({
+              where: { id: item.id },
+              data: {
+                countedQty: counted,
+                difference,
+                valueDiff: stockUnitsValue(item.product, difference),
+              },
+              include: { product: true },
+            });
+          })();
+    return { entry, item: updated };
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      organizationId: user.organizationId,
+      hotelId,
+      userId: user.id,
+      accountType: user.accountType,
+      action: "inventory.entry.delete",
+      entity: "InventoryCountEntry",
+      entityId: result.entry.id,
+      oldValue: {
+        countId,
+        productId: result.item.productId,
+        zoneId: result.entry.zoneId,
+        userId: result.entry.userId,
+        quantity: Number(result.entry.quantity),
+        round: result.entry.round,
+      },
+    },
+  });
+  return result.item;
 }
 
 /** One count for an article without a zone (web page, old clients). */

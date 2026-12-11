@@ -69,9 +69,9 @@ export default async function middleware(request: NextRequest) {
     const rewritePath = rest ? `/${locale}/${rest}` : `/${locale}`;
 
     if (!isAuthed) {
-      return NextResponse.redirect(
-        new URL(localeAppPath(locale, "/login"), request.url)
-      );
+      const login = new URL(localeAppPath(locale, "/login"), request.url);
+      login.searchParams.set("next", pathname);
+      return NextResponse.redirect(login);
     }
 
     if (accountType === "GROUP" && (!hotelId || hotelId === "")) {

@@ -27,6 +27,8 @@ export type CountArticle = {
   sku: string;
   ean: string | null;
   barcode: string | null;
+  /** All scannable codes, including codes learned during counts. */
+  codes: string[];
   unit: string;
   trackLiquid: boolean;
   bottleContentMl: number | null;
@@ -38,6 +40,8 @@ export type CountZone = { id: string; name: string };
 
 export type ServerEntry = {
   itemId: string;
+  /** Who counted: each person keeps their own entry per zone. */
+  userId: string;
   zoneId: string | null;
   round: number;
   quantity: number;
@@ -112,6 +116,7 @@ type CountDetail = {
     productId: string;
     round: number;
     recountRequired: boolean;
+    codes?: { code: string; packQty: number }[];
     product: {
       name: string;
       sku: string;
@@ -122,7 +127,13 @@ type CountDetail = {
       bottleContentMl: string | number | null;
     };
   }[];
-  entries: { itemId: string; zoneId: string | null; round: number; quantity: string | number }[];
+  entries: {
+    itemId: string;
+    userId: string;
+    zoneId: string | null;
+    round: number;
+    quantity: string | number;
+  }[];
 };
 
 /** Load a count from the server and keep it on the device; offline use the copy. */
@@ -141,6 +152,7 @@ export async function loadCount(id: string): Promise<{ count: CachedCount | null
         sku: i.product.sku,
         ean: i.product.ean,
         barcode: i.product.barcode,
+        codes: (i.codes ?? []).filter((c) => c.packQty === 1).map((c) => c.code),
         unit: i.product.unit,
         trackLiquid: Boolean(i.product.trackLiquid),
         bottleContentMl:
@@ -150,6 +162,7 @@ export async function loadCount(id: string): Promise<{ count: CachedCount | null
       })),
       entries: (d.entries ?? []).map((e) => ({
         itemId: e.itemId,
+        userId: e.userId,
         zoneId: e.zoneId,
         round: e.round,
         quantity: Number(e.quantity),

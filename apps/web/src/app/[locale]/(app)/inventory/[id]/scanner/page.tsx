@@ -26,6 +26,7 @@ import {
 
 type ScanEntry = {
   itemId: string;
+  userId: string;
   zoneId: string | null;
   round: number;
   quantity: string;
@@ -84,9 +85,11 @@ export default function InventoryScannerPage() {
       const list = ((count?.entries ?? []) as ScanEntry[]).filter(
         (e) => e.itemId === item.id && e.round === item.round
       );
-      const own = list.find((e) => (e.zoneId ?? null) === zoneId);
+      const mine = (e: ScanEntry) =>
+        (e.zoneId ?? null) === zoneId && e.userId === session?.user?.id;
+      const own = list.find(mine);
       const others = list
-        .filter((e) => (e.zoneId ?? null) !== zoneId)
+        .filter((e) => !mine(e))
         .reduce((sum, e) => sum + toNumber(e.quantity), 0);
       if (own) return { own: toNumber(own.quantity), others };
       // Counted before zones were used: one total without zone.
@@ -95,7 +98,7 @@ export default function InventoryScannerPage() {
       }
       return { own: 0, others };
     },
-    [count, zoneId]
+    [count, zoneId, session?.user?.id]
   );
   const [othersMl, setOthersMl] = useState(0);
 
@@ -182,9 +185,13 @@ export default function InventoryScannerPage() {
     async (code: string) => {
       setError(null);
       setUnknownCode(null);
-      const result = await resolveBarcode(code);
+      // Case codes too: one scan of a case adds all its units.
+      const result = await resolveBarcode(code, { packs: true });
       if (result.status === "found") {
         applyProduct(result.product);
+        if (result.packQty > 1) {
+          setQty((q) => Math.round((q + result.packQty) * 1000) / 1000);
+        }
         return;
       }
       if (result.status === "inactive") {

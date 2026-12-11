@@ -20,7 +20,7 @@ export default async function LoginPage({
   const t = await getTranslations("auth");
   const session = await auth();
   if (session?.user?.id) {
-    if (next?.startsWith("/")) {
+    if (next && /^\/(?![/\\])/.test(next)) {
       redirect(next);
     }
     if (session.user.accountType === "GROUP" && !session.user.hotelId) {

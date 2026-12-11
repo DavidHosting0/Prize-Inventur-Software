@@ -59,13 +59,39 @@ export type BarcodeProduct = NonNullable<
   Awaited<ReturnType<typeof findProductByBarcode>>
 >;
 
+const productInclude = { category: true, stockLevels: true, supplier: true } as const;
+
+/**
+ * Like findProductByBarcode, but a case code counts too: it returns the
+ * article and how many units one scan stands for (1 for a single item).
+ * For receiving and counting, never for the till.
+ */
+export async function findProductOrPackByBarcode(hotelId: string, rawCode: string) {
+  const product = await findProductByBarcode(hotelId, rawCode);
+  if (product) return { product, packQty: 1 };
+
+  const normalized = normalizeBarcode(rawCode);
+  if (!normalized) return null;
+  const pack = await prisma.productBarcode.findFirst({
+    where: { hotelId, code: { in: barcodeLookupVariants(normalized) } },
+    select: { productId: true, packQty: true },
+  });
+  if (!pack) return null;
+  const packProduct = await prisma.product.findFirst({
+    where: { id: pack.productId, hotelId },
+    include: productInclude,
+  });
+  return packProduct ? { product: packProduct, packQty: Number(pack.packQty) } : null;
+}
+
 export async function findProductByBarcode(hotelId: string, rawCode: string) {
   const normalized = normalizeBarcode(rawCode);
   if (!normalized) return null;
 
   const codes = barcodeLookupVariants(normalized);
 
-  return prisma.product.findFirst({
+  const include = productInclude;
+  const product = await prisma.product.findFirst({
     where: {
       hotelId,
       OR: [
@@ -74,6 +100,19 @@ export async function findProductByBarcode(hotelId: string, rawCode: string) {
         { sku: { in: codes } },
       ],
     },
-    include: { category: true, stockLevels: true, supplier: true },
+    include,
+  });
+  if (product) return product;
+
+  // Extra codes learned while counting. Case codes (one scan = several
+  // articles) are left out here: the till and receiving book single units.
+  const extra = await prisma.productBarcode.findFirst({
+    where: { hotelId, code: { in: codes }, packQty: 1 },
+    select: { productId: true },
+  });
+  if (!extra) return null;
+  return prisma.product.findFirst({
+    where: { id: extra.productId, hotelId },
+    include,
   });
 }

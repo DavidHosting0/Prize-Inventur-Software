@@ -162,6 +162,7 @@ model Hotel {
   posCategories PosCategory[]
   posArticles   PosArticle[]
   inventoryZones InventoryZone[]
+  productBarcodes ProductBarcode[]
 
   @@index([organizationId])
 }
@@ -244,6 +245,7 @@ model User {
   counts         InventoryCount[]
   submittedCounts InventoryCount[] @relation("InventoryCountSubmitter")
   countEntries   InventoryCountEntry[]
+  learnedBarcodes ProductBarcode[]
   countApprovals InventoryCountApproval[]
   auditLogs      AuditLog[]
   cashSessions   CashSession[]
@@ -369,6 +371,7 @@ model Product {
   transferItems    StockTransferItem[]
   minibarRecords   MinibarRecord[]
   posArticles      PosArticle[]
+  extraBarcodes    ProductBarcode[]
 
   @@unique([hotelId, sku])
   @@index([hotelId])
@@ -630,6 +633,34 @@ model InventoryZone {
 
   @@unique([hotelId, name])
   @@index([hotelId])
+}
+
+/// Extra barcodes of an article, mostly learned while counting: a new
+/// label, a second supplier's code or the code of a case (packQty > 1).
+model ProductBarcode {
+  id          String   @id @default(cuid())
+  hotelId     String
+  productId   String
+  /// Normalized code.
+  code        String
+  /// Counting units one scan stands for: 1 = one article, 24 = a case of 24.
+  packQty     Decimal  @db.Decimal(12, 3) @default(1)
+  /// INVENTORY (learned while counting) or MANUAL.
+  source      String   @default("MANUAL")
+  /// Count in which the code was learned.
+  countId     String?
+  /// True when the code was also written to Product.barcode (it was empty).
+  copiedToProduct Boolean @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  hotel     Hotel   @relation(fields: [hotelId], references: [id])
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation(fields: [createdById], references: [id])
+
+  @@unique([hotelId, code])
+  @@index([productId])
+  @@index([countId])
 }
 
 /// One counted quantity: product × zone × round. Entries of a round are summed

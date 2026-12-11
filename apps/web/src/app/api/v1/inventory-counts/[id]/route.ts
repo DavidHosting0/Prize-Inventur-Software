@@ -8,11 +8,13 @@ import {
 import { requireHotelContext } from "@/lib/tenant";
 import {
   inventoryCountItemSchema,
+  inventoryEntryDeleteSchema,
   inventoryReasonSchema,
 } from "@prize/validators";
 import {
   cancelInventoryCount,
   closeInventoryCount,
+  deleteCountEntry,
   isBlindCounter,
   maskCountItem,
   needsReason,
@@ -23,6 +25,7 @@ import {
 } from "@/lib/inventory";
 import { getHotelInventorySettings } from "@/lib/inventory-settings";
 import { listInventoryZones } from "@/lib/inventory-zones";
+import { countCodesByProduct, hasScanCode } from "@/lib/inventory-barcodes";
 import { hasPermission, type SessionUser } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
 
@@ -74,6 +77,11 @@ export async function GET(
     if (!count) return jsonError("Not found", 404);
 
     const blind = isBlindCounter(user, inventorySettings, count.status);
+    // Codes per article, so the counting phone can match scans by itself.
+    const codes = await countCodesByProduct(
+      hotelId,
+      count.items.map((i) => i.product)
+    );
     const itemProduct = new Map(count.items.map((i) => [i.id, i.productId]));
     const counters = new Map<string, string>();
     for (const e of count.entries) counters.set(e.userId, e.user.name);
@@ -81,20 +89,27 @@ export async function GET(
     const { entries, approvals, ...rest } = count;
     return NextResponse.json({
       ...rest,
-      items: count.items.map((i) =>
-        blind
+      items: count.items.map((i) => {
+        const itemCodes = codes.get(i.productId) ?? [];
+        const scan = {
+          codes: itemCodes,
+          hasCode: hasScanCode(itemCodes, i.product.sku),
+        };
+        return blind
           ? {
               ...maskCountItem(i),
+              ...scan,
               reasonCode: null,
               reasonNote: null,
               reasonRequired: false,
             }
           : {
               ...i,
+              ...scan,
               reasonRequired:
                 i.countedQty != null && needsReason(i, inventorySettings),
-            }
-      ),
+            };
+      }),
       entries: entries.map((e) => ({
         id: e.id,
         itemId: e.itemId,
@@ -156,6 +171,14 @@ export async function POST(
       // The count is open while lines are recorded.
       const blind = isBlindCounter(user, settings, "IN_PROGRESS");
       return NextResponse.json(blind ? maskCountItem(item) : item);
+    }
+
+    if (action === "deleteEntry") {
+      assertApprover(user);
+      const parsed = inventoryEntryDeleteSchema.safeParse(body);
+      if (!parsed.success) return jsonError("Validation failed", 400);
+      const item = await deleteCountEntry(user, id, parsed.data.entryId);
+      return NextResponse.json({ id: item.id, countedQty: item.countedQty });
     }
 
     if (action === "reason") {

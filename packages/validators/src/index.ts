@@ -154,6 +154,18 @@ export const inventoryCountEntriesSchema = z.object({
     .max(500),
 });
 
+/** A scanned code linked to an article while counting. */
+export const inventoryBarcodeLearnSchema = z.object({
+  code: z.string().trim().min(1).max(64),
+  productId: z.string().cuid(),
+  /** Counting units one scan stands for: 1 = one article, 24 = a case. */
+  packQty: z.coerce.number().positive().max(10000).default(1),
+});
+
+export const inventoryEntryDeleteSchema = z.object({
+  entryId: z.string().cuid(),
+});
+
 export const inventoryReasonSchema = z.object({
   productId: z.string().cuid(),
   reasonCode: z.string().trim().max(120).nullable(),
@@ -282,6 +294,11 @@ export const deliveryNoteReviewLineSchema = z.object({
   matchConfidence: z.coerce.number().min(0).max(100).optional().nullable(),
   productId: z.string().cuid().optional().nullable(),
   productName: z.string().max(300).optional().nullable(),
+  /**
+   * Set when the line's code is a learned case code: units per case. The
+   * quantity and price are then already per unit (cases × packQty).
+   */
+  packQty: z.coerce.number().positive().optional().nullable(),
   excluded: z.boolean().default(false),
 });
 
