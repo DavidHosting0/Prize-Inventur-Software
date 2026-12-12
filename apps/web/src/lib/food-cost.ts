@@ -162,19 +162,23 @@ async function computeMonth(hotelId: string, from: Date, to: Date) {
   };
   const rows: FoodCostRow[] = [...acc.values()]
     .map((a) => {
-      const total = a.sold + a.minibar + a.waste + a.withdrawn;
+      const revenue = r2(a.revenue);
+      const sold = r2(a.sold);
+      const minibar = r2(a.minibar);
+      const total = r2(a.sold + a.minibar + a.waste + a.withdrawn);
       return {
         ...a,
         name: a.costCenterId ? (centerInfo.get(a.costCenterId)?.name ?? null) : null,
         target: targetOf(a.costCenterId),
-        revenue: r2(a.revenue),
-        sold: r2(a.sold),
-        minibar: r2(a.minibar),
+        revenue,
+        sold,
+        minibar,
         waste: r2(a.waste),
         withdrawn: r2(a.withdrawn),
-        total: r2(total),
-        salesShare: share(a.sold + a.minibar, a.revenue),
-        totalShare: share(total, a.revenue),
+        total,
+        // Shares from the rounded amounts, so the percentage matches the figures shown next to it.
+        salesShare: share(sold + minibar, revenue),
+        totalShare: share(total, revenue),
       };
     })
     .filter((r) => Math.abs(r.revenue) >= 0.005 || Math.abs(r.total) >= 0.005)
