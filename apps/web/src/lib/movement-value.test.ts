@@ -178,6 +178,7 @@ describe("movement value and cost centers", () => {
 
   it("books a sale to the till's cost center, else to the article group's", async () => {
     await setStock(ids.water!, 50);
+    await prisma.product.update({ where: { id: ids.water! }, data: { purchasePrice: 0.5 } });
     await setCategoryCenter(ids.water!, centers.KITCHEN!);
     await prisma.cashRegister.update({ where: { id: registerId }, data: { costCenterId: null } });
 
