@@ -234,7 +234,7 @@
     "countStatusREVIEW": "In review",
     "alertsSub": "{n} need attention",
     "alertsNone": "Nothing to do right now.",
-    "belowMinItem": "{qty} · minimum {min}",
+    "belowMinItem": "{qty} {unit} · minimum {min} {unit}",
     "underMin": "{name} below minimum",
     "order": "Order",
     "all": "All",

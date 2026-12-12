@@ -49,7 +49,11 @@ body {
     font-variant-numeric: tabular-nums;
   }
   .app-table th {
-    @apply whitespace-nowrap px-3.5 py-2 text-left text-[12px] font-medium text-[var(--text-muted)] border-b border-[var(--border)] bg-[var(--subtle)];
+    @apply whitespace-nowrap px-3.5 py-2 text-[12px] font-medium text-[var(--text-muted)] border-b border-[var(--border)] bg-[var(--subtle)];
+  }
+  /* Default alignment without specificity, so text-right on a number column header wins. */
+  :where(.app-table) th {
+    text-align: left;
   }
   .app-table td {
     @apply px-3.5 py-2.5 border-b border-[var(--border-subtle)] text-[var(--text)];

@@ -54,7 +54,7 @@ type Summary = {
     openOrders: number;
     openReceipts: number;
   };
-  criticalProducts: { id: string; name: string; qty: number; min: number }[];
+  criticalProducts: { id: string; name: string; qty: number; min: number; unit: string }[];
   alerts: { id: string; title: string; body: string }[];
   recentMovements: Movement[];
   usage: {
@@ -466,7 +466,7 @@ function Overview({
 
       <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2 desktop:grid-cols-[1.1fr_1fr_1fr] [&>*]:min-w-0">
         <CountCard live={live} hasCount={Boolean(data.openCountId)} relative={relative} />
-        <AlertsCard data={data} whole={whole} />
+        <AlertsCard data={data} />
         <ActivityCard data={data} money={money} relative={relative} />
       </div>
     </div>
@@ -581,15 +581,31 @@ function CountCard({
   );
 }
 
-function AlertsCard({ data, whole }: { data: Summary; whole: (n: number) => string }) {
+/** Short unit label (Fl., Stk., kg) from the stock texts. */
+function useUnitShort() {
+  const t = useTranslations("stock");
+  return (u: string) => (t.has(`unitShort.${u}`) ? t(`unitShort.${u}`) : u);
+}
+
+/** Quantities keep up to two decimals, so a rest of 0.12 bottles is not shown as 0. Hotel locale, like the stock page. */
+function useQtyFormat() {
+  const { data: session } = useSession();
+  const locale = session?.user?.hotelLocale ?? "de-CH";
+  const fmt = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }), [locale]);
+  return (n: number) => fmt.format(n);
+}
+
+function AlertsCard({ data }: { data: Summary }) {
   const t = useTranslations("dashboard");
+  const unitShort = useUnitShort();
+  const qty = useQtyFormat();
   const items = [
     ...data.criticalProducts.slice(0, 4).map((p) => ({
       id: `p-${p.id}`,
       tone: p.qty <= p.min * 0.5 ? ("bad" as const) : ("warn" as const),
       icon: AlertTriangle,
       title: t("underMin", { name: p.name }),
-      body: t("belowMinItem", { qty: whole(p.qty), min: whole(p.min) }),
+      body: t("belowMinItem", { qty: qty(p.qty), min: qty(p.min), unit: unitShort(p.unit) }),
       action: { label: t("order"), href: "/orders" },
     })),
     ...data.alerts.slice(0, 3).map((a) => ({
@@ -660,6 +676,8 @@ function ActivityCard({
   relative: (iso: string) => string;
 }) {
   const t = useTranslations("dashboard");
+  const unitShort = useUnitShort();
+  const qtyFmt = useQtyFormat();
   const list = data.recentMovements.slice(0, 6);
   return (
     <Card>
@@ -701,7 +719,7 @@ function ActivityCard({
                       )}
                     >
                       {qty > 0 ? "+" : "−"}
-                      {Math.abs(qty).toLocaleString()}
+                      {qtyFmt(Math.abs(qty))} {unitShort(m.product.unit)}
                     </span>
                   </div>
                   <div className="truncate text-[12px] text-[var(--text-dim)]">{meta}</div>
