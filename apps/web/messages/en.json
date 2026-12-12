@@ -364,7 +364,8 @@
       "CARTON": "ctn",
       "PACK": "pk"
     },
-    "unit": "Unit"
+    "unit": "Unit",
+    "adjustMlHint": "Booked as {ml} ml."
   },
   "pos": {
     "title": "POS",
@@ -2103,5 +2104,16 @@
       "REORDER": "Reorder point reached"
     },
     "footnote": "Avg. per day from sales, minibar, waste and withdrawals of the last {days} days. Reorder point = min. stock + use during the delivery time. The order fills up to the optimal stock, or until the stock lasts {review} days beyond the delivery, at most up to the max. stock. Open orders and drafts already count. Drinks in bottles."
+  },
+  "plausibility": {
+    "LIQUID_ML": "{ml} looks like millilitres. This counts bottles: {ml} would be {bottles} bottles.",
+    "PRICE_UP": "Price {percent} % above the current purchase price ({ref}). Typo or new price list?",
+    "PRICE_DOWN": "Price {percent} % below the current purchase price ({ref}). Typo or special offer?",
+    "PRICE_ZERO": "No purchase price. This makes the stock value too low.",
+    "DAMAGED_GT_DELIVERED": "More damaged than delivered.",
+    "QTY_HIGH": "Much more than usual (otherwise up to about {typical}).",
+    "NEGATIVE_RESULT": "The stock would be negative afterwards ({after}).",
+    "LARGE_SHARE": "This books out {percent} % of the stock.",
+    "checkBeforeSave": "{n, plural, one {# hint} other {# hints}} on quantities or prices. Please check before saving."
   }
 }

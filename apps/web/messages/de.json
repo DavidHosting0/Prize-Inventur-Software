@@ -364,7 +364,8 @@
       "CARTON": "Kt.",
       "PACK": "Pck."
     },
-    "unit": "Einheit"
+    "unit": "Einheit",
+    "adjustMlHint": "Wird als {ml} ml gebucht."
   },
   "pos": {
     "title": "Kasse",
@@ -2103,5 +2104,16 @@
       "REORDER": "Bestellpunkt erreicht"
     },
     "footnote": "Ø pro Tag aus Verkäufen, Minibar, Schwund und Entnahmen der letzten {days} Tage. Bestellpunkt = Mindestbestand + Verbrauch während der Lieferzeit. Bestellt wird bis zum optimalen Bestand oder bis der Bestand {review} Tage über die Lieferung hinaus reicht, höchstens bis zum Maximalbestand. Offene Bestellungen und Entwürfe zählen schon mit. Getränke in Flaschen."
+  },
+  "plausibility": {
+    "LIQUID_ML": "{ml} sieht nach Millilitern aus. Gezählt wird in Flaschen: {ml} wären {bottles} Flaschen.",
+    "PRICE_UP": "Preis {percent} % über dem bisherigen Einkaufspreis ({ref}). Tippfehler oder neue Preisliste?",
+    "PRICE_DOWN": "Preis {percent} % unter dem bisherigen Einkaufspreis ({ref}). Tippfehler oder Aktion?",
+    "PRICE_ZERO": "Kein Einkaufspreis. Der Lagerwert wird damit zu tief.",
+    "DAMAGED_GT_DELIVERED": "Mehr beschädigt als geliefert.",
+    "QTY_HIGH": "Deutlich mehr als üblich (sonst bis etwa {typical}).",
+    "NEGATIVE_RESULT": "Der Bestand wäre danach negativ ({after}).",
+    "LARGE_SHARE": "Damit wird {percent} % des Bestands ausgebucht.",
+    "checkBeforeSave": "{n, plural, one {# Hinweis} other {# Hinweise}} zu den Mengen oder Preisen. Bitte prüfen, bevor du speicherst."
   }
 }

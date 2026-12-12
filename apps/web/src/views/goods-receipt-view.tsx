@@ -17,7 +17,9 @@ import {
   Label,
   Select,
 } from "@prize/ui";
-import { toNumber } from "@/lib/money";
+import { formatMoney, toNumber } from "@/lib/money";
+import { receiptLineWarnings } from "@/lib/plausibility";
+import { PlausibilityHints } from "@/components/plausibility-hints";
 import { FormSplitLayout } from "@/components/form-split-layout";
 import { DataTablePanel } from "@/components/data-table-panel";
 import { InlineAlert } from "@/components/inline-alert";
@@ -44,6 +46,8 @@ type Line = {
   qtyDelivered: number;
   qtyDamaged: number;
   purchasePrice: number;
+  /** Article price when the line was added, for the price check. */
+  refPrice?: number | null;
   trackLiquid?: boolean;
   bottleContentMl?: number | null;
 };
@@ -77,8 +81,11 @@ export default function GoodsReceiptPage() {
   const tb = useTranslations("barcode");
   const tc = useTranslations("common");
   const tn = useTranslations("nav");
+  const tp = useTranslations("plausibility");
   const qc = useQueryClient();
   const { data: session } = useSession();
+  const currency = session?.user?.currency ?? "CHF";
+  const locale = session?.user?.hotelLocale ?? "de-CH";
   const searchParams = useSearchParams();
   const canCreate =
     session?.user?.roleCode === "ADMIN" ||
@@ -87,6 +94,7 @@ export default function GoodsReceiptPage() {
   const [supplierId, setSupplierId] = useState("");
   const [deliveryNoteNo, setDeliveryNoteNo] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
+  const warningCount = lines.reduce((n, l) => n + receiptLineWarnings(l).length, 0);
   const [error, setError] = useState<string | null>(null);
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -157,6 +165,7 @@ export default function GoodsReceiptPage() {
             qtyDelivered,
             qtyDamaged: 0,
             purchasePrice: toNumber(p.purchasePrice),
+            refPrice: toNumber(p.purchasePrice),
             trackLiquid: Boolean(p.trackLiquid),
             bottleContentMl: p.bottleContentMl != null ? toNumber(p.bottleContentMl) : null,
           },
@@ -537,11 +546,19 @@ export default function GoodsReceiptPage() {
                       {t("missing")}:{" "}
                       {Math.max(0, l.qtyOrdered - l.qtyDelivered)}
                     </div>
+                    <PlausibilityHints
+                      className="mt-2"
+                      warnings={receiptLineWarnings(l)}
+                      format={(n) => formatMoney(n, currency, locale)}
+                    />
                   </div>
                 ))}
               </div>
 
               {error ? <InlineAlert>{error}</InlineAlert> : null}
+              {warningCount > 0 ? (
+                <InlineAlert tone="warning">{tp("checkBeforeSave", { n: warningCount })}</InlineAlert>
+              ) : null}
 
               <div className="flex flex-wrap gap-2">
                 <Button
