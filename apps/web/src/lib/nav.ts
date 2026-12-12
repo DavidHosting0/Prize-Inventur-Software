@@ -13,7 +13,8 @@ import {
   Users,
   Settings,
   BarChart3,
-  Store,
+  Handshake,
+  MonitorCog,
   CalendarClock,
   PackagePlus,
   Building2,
@@ -35,20 +36,24 @@ export type NavItemDef = {
   go?: string;
   /** Alt+digit when focused in app */
   alt?: string;
+  /** Page shows fixed sample data, not the hotel's own data */
+  demo?: boolean;
+  /** Opens a full-screen page of its own (the till). */
+  external?: boolean;
 };
 
 export type NavSectionDef = {
   id: string;
-  titleKey: string;
+  /** Section heading; the first section of the sidebar has none. */
+  titleKey?: string;
   items: NavItemDef[];
-  /** Collapsed by default in simplified nav */
-  collapsedByDefault?: boolean;
+  /** Shown at the bottom of the sidebar instead of in the list. */
+  footer?: boolean;
 };
 
 export const NAV_SECTIONS: NavSectionDef[] = [
   {
     id: "main",
-    titleKey: "sections.main",
     items: [
       {
         href: "/dashboard",
@@ -57,14 +62,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         primary: true,
         go: "d",
         alt: "1",
-      },
-      {
-        href: "/pos",
-        labelKey: "pos",
-        icon: ShoppingCart,
-        primary: true,
-        go: "p",
-        alt: "2",
       },
     ],
   },
@@ -88,14 +85,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         go: "i",
         alt: "4",
       },
-      { href: "/lots", labelKey: "lots", icon: CalendarClock, go: "l" },
-      { href: "/reorder", labelKey: "reorder", icon: PackagePlus, go: "q" },
-    ],
-  },
-  {
-    id: "purchase",
-    titleKey: "sections.purchase",
-    items: [
       {
         href: "/goods-receipt",
         labelKey: "goodsReceipt",
@@ -104,6 +93,34 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         go: "r",
         alt: "5",
       },
+      { href: "/lots", labelKey: "lots", icon: CalendarClock, go: "l", demo: true },
+      { href: "/reorder", labelKey: "reorder", icon: PackagePlus, go: "q", demo: true },
+    ],
+  },
+  {
+    id: "consumption",
+    titleKey: "sections.consumption",
+    items: [
+      {
+        href: "/pos",
+        labelKey: "pos",
+        icon: ShoppingCart,
+        primary: true,
+        go: "p",
+        alt: "2",
+        external: true,
+      },
+      { href: "/breakfast", labelKey: "breakfast", icon: Coffee, go: "b" },
+      { href: "/minibar", labelKey: "minibar", icon: BedDouble, go: "m" },
+      { href: "/food-waste", labelKey: "foodWaste", icon: Trash2, go: "f" },
+      { href: "/banquet", labelKey: "banquet", icon: UtensilsCrossed, go: "j", demo: true },
+      { href: "/haccp", labelKey: "haccp", icon: ShieldCheck, go: "h", demo: true },
+    ],
+  },
+  {
+    id: "purchase",
+    titleKey: "sections.purchase",
+    items: [
       {
         href: "/orders",
         labelKey: "orders",
@@ -115,7 +132,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       {
         href: "/suppliers",
         labelKey: "suppliers",
-        icon: Truck,
+        icon: Handshake,
         go: "u",
       },
     ],
@@ -138,32 +155,18 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         icon: BookOpen,
         go: "c",
       },
-      { href: "/outlets", labelKey: "outlets", icon: Building2, go: "t" },
-    ],
-  },
-  {
-    id: "fb",
-    titleKey: "sections.fb",
-    items: [
-      { href: "/food-waste", labelKey: "foodWaste", icon: Trash2, go: "f" },
-      { href: "/breakfast", labelKey: "breakfast", icon: Coffee, go: "b" },
-      { href: "/minibar", labelKey: "minibar", icon: BedDouble, go: "m" },
-      { href: "/banquet", labelKey: "banquet", icon: UtensilsCrossed, go: "j" },
-      { href: "/haccp", labelKey: "haccp", icon: ShieldCheck, go: "h" },
+      { href: "/outlets", labelKey: "outlets", icon: Building2, go: "t", demo: true },
+      {
+        href: "/pos-config",
+        labelKey: "posConfig",
+        icon: MonitorCog,
+        go: "k",
+      },
     ],
   },
   {
     id: "analysis",
     titleKey: "sections.analysis",
-    items: [
-      { href: "/food-cost", labelKey: "foodCost", icon: Percent, go: "y" },
-      { href: "/variances", labelKey: "variances", icon: GitCompare, go: "v" },
-      { href: "/valuation", labelKey: "valuation", icon: Scale, go: "x" },
-    ],
-  },
-  {
-    id: "admin",
-    titleKey: "sections.admin",
     items: [
       {
         href: "/reports",
@@ -173,13 +176,16 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         go: "e",
         alt: "8",
       },
+      { href: "/food-cost", labelKey: "foodCost", icon: Percent, go: "y", demo: true },
+      { href: "/variances", labelKey: "variances", icon: GitCompare, go: "v", demo: true },
+      { href: "/valuation", labelKey: "valuation", icon: Scale, go: "x", demo: true },
+    ],
+  },
+  {
+    id: "admin",
+    footer: true,
+    items: [
       { href: "/users", labelKey: "users", icon: Users, go: "n" },
-      {
-        href: "/pos-config",
-        labelKey: "posConfig",
-        icon: Store,
-        go: "k",
-      },
       { href: "/settings", labelKey: "settings", icon: Settings, go: "," },
     ],
   },

@@ -10,6 +10,8 @@ export type ProductMatchResult = {
   matchStatus: DeliveryNoteReviewLine["matchStatus"];
   matchMethod: string | null;
   matchConfidence: number | null;
+  /** Units per case when the line's code is a learned case code. */
+  packQty?: number;
 };
 
 type CatalogProduct = {
@@ -22,6 +24,8 @@ type CatalogProduct = {
   unit: string;
   supplierId: string | null;
   supplierSkus: string[];
+  /** Codes learned while counting, with the units one scan stands for. */
+  extraCodes?: { code: string; packQty: number }[];
 };
 
 function normalizeText(s: string): string {
@@ -92,7 +96,19 @@ async function loadCatalog(
     },
   });
 
+  const learned = await prisma.productBarcode.findMany({
+    where: { hotelId },
+    select: { productId: true, code: true, packQty: true },
+  });
+  const learnedByProduct = new Map<string, { code: string; packQty: number }[]>();
+  for (const b of learned) {
+    const list = learnedByProduct.get(b.productId) ?? [];
+    list.push({ code: b.code, packQty: Number(b.packQty) });
+    learnedByProduct.set(b.productId, list);
+  }
+
   return products.map((p) => ({
+    extraCodes: learnedByProduct.get(p.id) ?? [],
     id: p.id,
     name: p.name,
     sku: p.sku,
@@ -110,22 +126,46 @@ async function loadCatalog(
 function findByCodes(
   catalog: CatalogProduct[],
   code: string | null | undefined
-): CatalogProduct | null {
+): { product: CatalogProduct; packQty: number } | null {
   if (!code) return null;
   const normalized = normalizeBarcode(code);
   if (!normalized) return null;
   const variants = new Set(barcodeLookupVariants(normalized));
   variants.add(normalized.toUpperCase());
   variants.add(code.trim());
-  return (
-    catalog.find(
-      (p) =>
-        (p.ean && variants.has(normalizeBarcode(p.ean))) ||
-        (p.barcode && variants.has(normalizeBarcode(p.barcode))) ||
-        variants.has(p.sku) ||
-        variants.has(p.sku.toUpperCase())
-    ) ?? null
+  const own = catalog.find(
+    (p) =>
+      (p.ean && variants.has(normalizeBarcode(p.ean))) ||
+      (p.barcode && variants.has(normalizeBarcode(p.barcode))) ||
+      variants.has(p.sku) ||
+      variants.has(p.sku.toUpperCase())
   );
+  if (own) return { product: own, packQty: 1 };
+  // A code learned while counting, e.g. the code of a case.
+  for (const p of catalog) {
+    const hit = p.extraCodes?.find((c) => variants.has(normalizeBarcode(c.code)));
+    if (hit) return { product: p, packQty: hit.packQty };
+  }
+  return null;
+}
+
+/**
+ * A case code: the note counts cases, stock counts units. Quantity and price
+ * become per unit; packQty stays on the line so the review can show it.
+ */
+function applyPack<T extends { quantity: number; purchasePrice?: number | null }>(
+  line: T,
+  packQty: number
+): T {
+  if (!(packQty > 1)) return line;
+  return {
+    ...line,
+    quantity: Math.round(line.quantity * packQty * 1000) / 1000,
+    purchasePrice:
+      line.purchasePrice != null
+        ? Math.round((line.purchasePrice / packQty) * 10000) / 10000
+        : line.purchasePrice,
+  };
 }
 
 /**
@@ -139,12 +179,14 @@ export function matchProductLine(
 ): ProductMatchResult {
   const eanHit = findByCodes(catalog, line.ean ?? undefined);
   if (eanHit) {
+    const pack = eanHit.packQty > 1;
     return {
-      productId: eanHit.id,
-      productName: eanHit.name,
+      productId: eanHit.product.id,
+      productName: eanHit.product.name,
       matchStatus: "matched",
-      matchMethod: "ean",
+      matchMethod: pack ? "ean_case" : "ean",
       matchConfidence: 99,
+      ...(pack ? { packQty: eanHit.packQty } : {}),
     };
   }
 
@@ -272,11 +314,21 @@ export async function buildReviewLines(opts: {
   const deduped = dedupeLines(opts.lines);
 
   return deduped.map((line, index) => {
-    const match = matchProductLine(line, catalog, opts.supplierId);
-    const unit = mapUnit(line.unit);
+    const { packQty, ...match } = matchProductLine(line, catalog, opts.supplierId);
     const catalogProduct = match.productId
       ? catalog.find((p) => p.id === match.productId)
       : null;
+    // Counted in the article's own unit once a case was converted.
+    const unit = packQty
+      ? (catalogProduct?.unit as DeliveryNoteReviewLine["unit"]) ?? "PIECE"
+      : mapUnit(line.unit);
+    const amounts = applyPack(
+      {
+        quantity: Number(line.quantity),
+        purchasePrice: line.purchasePrice ?? null,
+      },
+      packQty ?? 1
+    );
 
     return {
       id: `line_${index}_${randomBytes(3).toString("hex")}`,
@@ -286,13 +338,14 @@ export async function buildReviewLines(opts: {
       recognizedSku: line.productNumber ?? null,
       recognizedEan: line.ean ?? null,
       recognizedSupplierSku: line.productNumber ?? null,
-      quantity: Number(line.quantity),
+      quantity: amounts.quantity,
       unit: unit,
       purchasePrice:
-        line.purchasePrice ??
+        amounts.purchasePrice ??
         (catalogProduct
           ? Number(catalogProduct.purchasePrice.toString())
           : null),
+      packQty: packQty ?? null,
       batchNo: line.batchNo ?? null,
       expiryDate: line.expiryDate ?? null,
       matchStatus: match.matchStatus,
@@ -311,15 +364,21 @@ export async function rematchLine(
   supplierId?: string | null
 ): Promise<DeliveryNoteReviewLine> {
   const catalog = await loadCatalog(hotelId, supplierId);
-  const match = matchProductLine(
+  // Back to what the note says before matching again (cases, price per case).
+  const oldPack = line.packQty && line.packQty > 1 ? line.packQty : 1;
+  const asOnNote = {
+    quantity: line.quantity / oldPack,
+    purchasePrice: line.purchasePrice != null ? line.purchasePrice * oldPack : null,
+  };
+  const { packQty, ...match } = matchProductLine(
     {
       productName: line.recognizedName,
       description: line.recognizedDescription,
       productNumber: line.recognizedSupplierSku ?? line.recognizedSku,
       ean: line.recognizedEan,
-      quantity: line.quantity,
+      quantity: asOnNote.quantity,
       unit: line.unit,
-      purchasePrice: line.purchasePrice,
+      purchasePrice: asOnNote.purchasePrice,
       batchNo: line.batchNo,
       expiryDate: line.expiryDate,
     },
@@ -329,6 +388,8 @@ export async function rematchLine(
   return {
     ...line,
     ...match,
+    ...applyPack(asOnNote, packQty ?? 1),
+    packQty: packQty ?? null,
     excluded: line.excluded,
   };
 }

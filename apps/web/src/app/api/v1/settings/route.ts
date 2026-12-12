@@ -82,6 +82,25 @@ const inventorySettingsSchema = z.object({
   liquidStep: z.coerce.number().min(0.01).max(1),
   staleOpenDays: z.coerce.number().int().min(1).max(365),
   showMlAlongsideBottles: z.boolean(),
+  blindCount: z.boolean().optional(),
+  fourEyesApproval: z.boolean().optional(),
+  recountThresholdValue: z.coerce.number().min(0).max(1_000_000).optional(),
+  recountThresholdPercent: z.coerce.number().min(0).max(100).optional(),
+  reasonThresholdValue: z.coerce.number().min(0).max(1_000_000).optional(),
+  highApprovalThreshold: z.coerce.number().min(0).max(100_000_000).optional(),
+  varianceReasons: z
+    .array(z.string().trim().min(1).max(120))
+    .min(1)
+    .max(40)
+    .optional(),
+  cycleIntervalDays: z
+    .object({
+      A: z.coerce.number().int().min(1).max(730),
+      B: z.coerce.number().int().min(1).max(730),
+      C: z.coerce.number().int().min(1).max(730),
+    })
+    .optional(),
+  cycleMaxItems: z.coerce.number().int().min(1).max(500).optional(),
 });
 
 const patchSchema = z.object({

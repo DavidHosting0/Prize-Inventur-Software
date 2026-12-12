@@ -4,13 +4,18 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CameraBarcodeScanner,
   BarcodeResolvePanel,
   UnknownBarcodeActions,
 } from "@/components/barcode";
 import { InventoryQtyControls } from "@/components/inventory-qty-controls";
+import {
+  InventoryZoneSelect,
+  useInventoryZone,
+  type InventoryZoneOption,
+} from "@/components/inventory-zone-select";
 import { resolveBarcode, type ResolvedBarcodeProduct } from "@/lib/barcode-client";
 import { toNumber } from "@/lib/money";
 import { mlToBottleInput } from "@/lib/liquid-stock-format";
@@ -19,11 +24,21 @@ import {
   type InventorySettingsJson,
 } from "@prize/types";
 
+type ScanEntry = {
+  itemId: string;
+  userId: string;
+  zoneId: string | null;
+  round: number;
+  quantity: string;
+};
+
 type CurrentProduct = {
   productId: string;
+  itemId: string | null;
   name: string;
   barcode: string | null;
-  systemQty: number;
+  /** Null in a blind count. */
+  systemQty: number | null;
   trackLiquid: boolean;
   bottleContentMl: number | null;
 };
@@ -55,6 +70,37 @@ export default function InventoryScannerPage() {
 
   const settings: InventorySettingsJson =
     count?.inventorySettings ?? DEFAULT_INVENTORY_SETTINGS;
+  const blind = Boolean(count?.blind);
+  const zones: InventoryZoneOption[] = useMemo(
+    () => count?.zones ?? [],
+    [count?.zones]
+  );
+  const [zoneId, setZoneId] = useInventoryZone(session?.user?.hotelId, zones);
+  const zoneName = zones.find((z) => z.id === zoneId)?.name ?? null;
+
+  /** Entries of the line's current round, split into this zone and the others. */
+  const zoneSplit = useCallback(
+    (item: { id: string; round: number; countedQty: string | null } | undefined) => {
+      if (!item) return { own: 0, others: 0 };
+      const list = ((count?.entries ?? []) as ScanEntry[]).filter(
+        (e) => e.itemId === item.id && e.round === item.round
+      );
+      const mine = (e: ScanEntry) =>
+        (e.zoneId ?? null) === zoneId && e.userId === session?.user?.id;
+      const own = list.find(mine);
+      const others = list
+        .filter((e) => !mine(e))
+        .reduce((sum, e) => sum + toNumber(e.quantity), 0);
+      if (own) return { own: toNumber(own.quantity), others };
+      // Counted before zones were used: one total without zone.
+      if (list.length === 0 && !zoneId && item.round === 1 && item.countedQty != null) {
+        return { own: toNumber(item.countedQty), others };
+      }
+      return { own: 0, others };
+    },
+    [count, zoneId, session?.user?.id]
+  );
+  const [othersMl, setOthersMl] = useState(0);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -66,6 +112,7 @@ export default function InventoryScannerPage() {
           action: "count",
           productId: current.productId,
           countedQty: qty,
+          zoneId,
         }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
@@ -80,6 +127,7 @@ export default function InventoryScannerPage() {
       setTimeout(() => setFlash(false), 200);
       refetch();
     },
+    onError: (e: Error) => setError(e.message),
   });
 
   const applyProduct = useCallback(
@@ -94,19 +142,30 @@ export default function InventoryScannerPage() {
         toNumber(
           product.bottleContentMl ?? item?.product?.bottleContentMl ?? 0
         ) || null;
-      const systemMl = item
-        ? toNumber(item.systemQty)
-        : toNumber(product.stockLevels?.[0]?.quantity ?? 0);
-      const countedMl =
-        item?.countedQty != null ? toNumber(item.countedQty) : systemMl;
-      const systemQty = trackLiquid
-        ? mlToBottleInput(systemMl, bottleContentMl)
-        : systemMl;
+      const systemMl = blind
+        ? null
+        : item
+          ? item.systemQty != null
+            ? toNumber(item.systemQty)
+            : null
+          : toNumber(product.stockLevels?.[0]?.quantity ?? 0);
+      // Never start from the book quantity: an untouched "save" must not
+      // confirm the book stock. Start from this zone's last count, else 0.
+      const split = zoneSplit(item);
+      const countedMl = split.own;
+      setOthersMl(split.others);
+      const systemQty =
+        systemMl == null
+          ? null
+          : trackLiquid
+            ? mlToBottleInput(systemMl, bottleContentMl)
+            : systemMl;
       const counted = trackLiquid
         ? mlToBottleInput(countedMl, bottleContentMl)
         : countedMl;
       setCurrent({
         productId: product.id,
+        itemId: item?.id ?? null,
         name: product.name,
         barcode: product.barcode ?? product.ean ?? null,
         systemQty,
@@ -119,16 +178,20 @@ export default function InventoryScannerPage() {
       setFlash(true);
       setTimeout(() => setFlash(false), 200);
     },
-    [count]
+    [count, blind, zoneSplit]
   );
 
   const resolveCode = useCallback(
     async (code: string) => {
       setError(null);
       setUnknownCode(null);
-      const result = await resolveBarcode(code);
+      // Case codes too: one scan of a case adds all its units.
+      const result = await resolveBarcode(code, { packs: true });
       if (result.status === "found") {
         applyProduct(result.product);
+        if (result.packQty > 1) {
+          setQty((q) => Math.round((q + result.packQty) * 1000) / 1000);
+        }
         return;
       }
       if (result.status === "inactive") {
@@ -161,7 +224,15 @@ export default function InventoryScannerPage() {
     })();
   }, [searchParams, count?.id, applyProduct]);
 
-  const difference = current ? qty - current.systemQty : null;
+  const othersDisplay = current
+    ? current.trackLiquid
+      ? mlToBottleInput(othersMl, current.bottleContentMl)
+      : othersMl
+    : 0;
+  const difference =
+    current && current.systemQty != null
+      ? othersDisplay + qty - current.systemQty
+      : null;
   const returnTo = `/inventory/${params.id}/scanner`;
 
   return (
@@ -181,6 +252,16 @@ export default function InventoryScannerPage() {
         </div>
       ) : null}
 
+      {!current && zones.length > 0 ? (
+        <InventoryZoneSelect
+          zones={zones}
+          value={zoneId}
+          onChange={setZoneId}
+          label={t("zoneLabel")}
+          noneLabel={t("zoneNone")}
+        />
+      ) : null}
+
       {unknownCode ? (
         <UnknownBarcodeActions
           code={unknownCode}
@@ -194,11 +275,16 @@ export default function InventoryScannerPage() {
         <BarcodeResolvePanel
           productName={current.name}
           barcode={current.barcode}
-          locationLabel={count?.warehouse?.name}
+          locationLabel={zoneName ?? count?.warehouse?.name}
           systemQty={current.systemQty}
           countedQty={qty}
           difference={difference}
         >
+          {othersDisplay > 0 ? (
+            <div className="mb-2 text-xs text-[var(--text-muted)]">
+              {t("otherZones", { qty: Number(othersDisplay.toFixed(3)) })}
+            </div>
+          ) : null}
           <InventoryQtyControls
             qty={qty}
             onChange={setQty}

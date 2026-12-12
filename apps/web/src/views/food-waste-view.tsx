@@ -21,6 +21,7 @@ import { FormSplitLayout } from "@/components/form-split-layout";
 import { InlineAlert } from "@/components/inline-alert";
 import { HardwareBarcodeInput, UnknownBarcodeActions } from "@/components/barcode";
 import { resolveBarcode } from "@/lib/barcode-client";
+import { CostCenterSelect } from "@/components/cost-center-select";
 
 const REASONS = [
   "EXPIRED",
@@ -33,6 +34,7 @@ const REASONS = [
 
 export default function FoodWastePage() {
   const t = useTranslations("foodWaste");
+  const tcc = useTranslations("costCenters");
   const tb = useTranslations("barcode");
   const tn = useTranslations("nav");
   const { data: session } = useSession();
@@ -50,6 +52,8 @@ export default function FoodWastePage() {
   } | null>(null);
   const [qty, setQty] = useState(1);
   const [reason, setReason] = useState<(typeof REASONS)[number]>("EXPIRED");
+  /** Empty: the article group's cost center. */
+  const [costCenterId, setCostCenterId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
 
@@ -94,6 +98,7 @@ export default function FoodWastePage() {
           productId: product.id,
           quantity: qty,
           reason,
+          ...(costCenterId ? { costCenterId } : {}),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
@@ -166,6 +171,14 @@ export default function FoodWastePage() {
                     </option>
                   ))}
                 </Select>
+              </div>
+              <div>
+                <Label>{tcc("label")}</Label>
+                <CostCenterSelect
+                  value={costCenterId}
+                  onChange={setCostCenterId}
+                  emptyLabel={tcc("auto")}
+                />
               </div>
               {product ? (
                 <div className="text-sm">

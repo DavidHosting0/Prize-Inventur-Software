@@ -8,6 +8,9 @@ import { Button, Card, CardBody, CardHeader, Input, Label } from "@prize/ui";
 import { FormSplitLayout } from "@/components/form-split-layout";
 import { InlineAlert } from "@/components/inline-alert";
 import { Plus, Trash2 } from "lucide-react";
+import { InventoryControlSettings } from "@/components/inventory-control-settings";
+import { InventoryZonesCard } from "@/components/inventory-zones-card";
+import { CostCentersCard } from "@/components/cost-centers-card";
 import {
   DEFAULT_INVENTORY_SETTINGS,
   type InventorySettingsJson,
@@ -219,6 +222,27 @@ export default function SettingsPage() {
                   <input
                     type="checkbox"
                     className="mt-1"
+                    checked={inv.blindCount}
+                    onChange={(e) =>
+                      setInv((p) => ({
+                        ...p,
+                        blindCount: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>
+                    <span className="font-medium text-[var(--text)]">
+                      {t("inventory.blindCount")}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
+                      {t("inventory.blindCountHint")}
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
                     checked={inv.requireReviewBeforeClose}
                     onChange={(e) =>
                       setInv((p) => ({
@@ -389,6 +413,8 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
+                <InventoryControlSettings inv={inv} onChange={setInv} />
+
                 <div className="flex flex-wrap gap-2">
                   <Button
                     onClick={() => saveInventory.mutate(inv)}
@@ -505,6 +531,7 @@ export default function SettingsPage() {
           </div>
         }
         list={
+          <div className="space-y-4">
           <Card>
             <CardHeader>{t("warehouses")}</CardHeader>
             <CardBody>
@@ -521,6 +548,9 @@ export default function SettingsPage() {
               </p>
             </CardBody>
           </Card>
+          <InventoryZonesCard />
+          <CostCentersCard />
+          </div>
         }
       />
     </AppShell>

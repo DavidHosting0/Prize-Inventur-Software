@@ -1,8 +1,67 @@
 :root,
+[data-theme="light"] {
+  /* Prize Inventur — calm light enterprise look (default) */
+  --bg: #f3f5f8;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --subtle: #f8f9fb;
+  --sidebar: #fafbfc;
+  --sidebar-hover: #eef1f5;
+  --sidebar-text: #1c2433;
+  --sidebar-text-muted: #576173;
+  --sidebar-text-dim: #8a93a3;
+  --card: #ffffff;
+  --card-hover: #f8f9fb;
+  --border: #e2e6ec;
+  --border-strong: #cdd3dc;
+  --border-subtle: #edf0f3;
+  --text: #1c2433;
+  --text-muted: #576173;
+  --text-dim: #8a93a3;
+  --primary: #2f5db5;
+  --primary-hover: #284f9c;
+  --primary-muted: #eef3fb;
+  --primary-line: #c8d6ef;
+  --navy: #1b2b4b;
+  --accent: #2f7d6d;
+  --accent-soft: #e8f3f0;
+  --success: #1e7a52;
+  --success-hover: #18663f;
+  --success-muted: #eaf5ef;
+  --success-dot: #35a06f;
+  --warning: #965a0c;
+  --warning-muted: #fcf3e6;
+  --warning-dot: #d98e22;
+  --danger: #b3352b;
+  --danger-muted: #fceeec;
+  --danger-dot: #d9534a;
+  --neutral-muted: #f1f3f6;
+  --header: #ffffff;
+  --input-bg: #ffffff;
+  --focus-ring: rgba(47, 93, 181, 0.35);
+  --nav-active-bg: #ffffff;
+  --nav-active-border: #2f5db5;
+  --nav-active-text: #1c2433;
+  --table-zebra: transparent;
+  --breadcrumb-bg: transparent;
+  --chart-1: #2f5db5;
+  --chart-2: #6f8fcf;
+  --chart-3: #a7bce3;
+  --chart-4: #d3def1;
+  --radius-lg: 12px;
+  --radius: 10px;
+  --radius-sm: 7px;
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.03);
+  --shadow-md: 0 12px 32px rgba(16, 24, 40, 0.14), 0 2px 6px rgba(16, 24, 40, 0.06);
+}
+
 [data-theme="dark"] {
-  /* Prize dark — aligned with Members / housekeeping shell */
+  /* Former dark look, kept for screens that ask for it explicitly */
   --bg: #0b1220;
   --bg-elevated: #141b26;
+  --surface: #1a2230;
+  --subtle: #141b26;
   --sidebar: #141b26;
   --sidebar-hover: #1e2736;
   --sidebar-text: #f8fafc;
@@ -11,6 +70,7 @@
   --card: #1a2230;
   --card-hover: #222b3b;
   --border: #2a3448;
+  --border-strong: #3a4660;
   --border-subtle: #1e293b;
   --text: #f8fafc;
   --text-muted: #94a3b8;
@@ -18,15 +78,21 @@
   --primary: #3b82f6;
   --primary-hover: #2563eb;
   --primary-muted: rgba(59, 130, 246, 0.16);
+  --primary-line: rgba(59, 130, 246, 0.4);
+  --navy: #0b1220;
   --accent: #14b8a6;
   --accent-soft: rgba(20, 184, 166, 0.14);
   --success: #22c55e;
   --success-hover: #16a34a;
   --success-muted: rgba(34, 197, 94, 0.16);
+  --success-dot: #22c55e;
   --warning: #f59e0b;
   --warning-muted: rgba(245, 158, 11, 0.16);
+  --warning-dot: #f59e0b;
   --danger: #ef4444;
   --danger-muted: rgba(239, 68, 68, 0.16);
+  --danger-dot: #ef4444;
+  --neutral-muted: #1e293b;
   --header: #141b26;
   --input-bg: #0f1623;
   --focus-ring: rgba(59, 130, 246, 0.55);
@@ -34,52 +100,14 @@
   --nav-active-border: #3b82f6;
   --nav-active-text: #ffffff;
   --table-zebra: rgba(255, 255, 255, 0.025);
-  --breadcrumb-bg: rgba(42, 51, 68, 0.65);
-  --radius: 2px;
-  --radius-sm: 2px;
-  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --breadcrumb-bg: transparent;
+  --chart-1: #3b82f6;
+  --chart-2: #60a5fa;
+  --chart-3: #93c5fd;
+  --chart-4: #bfdbfe;
+  --radius-lg: 12px;
+  --radius: 10px;
+  --radius-sm: 7px;
   --shadow-sm: none;
-  --shadow-md: none;
-}
-
-[data-theme="light"] {
-  /* Light ops — still available for POS terminal */
-  --bg: #e8edf5;
-  --bg-elevated: #ffffff;
-  --sidebar: #ffffff;
-  --sidebar-hover: #f1f5f9;
-  --sidebar-text: #0f172a;
-  --sidebar-text-muted: #475569;
-  --sidebar-text-dim: #94a3b8;
-  --card: #ffffff;
-  --card-hover: #f8fafc;
-  --border: #c5cedb;
-  --border-subtle: #e8edf4;
-  --text: #0f172a;
-  --text-muted: #475569;
-  --text-dim: #64748b;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-muted: rgba(37, 99, 235, 0.1);
-  --accent: #0f766e;
-  --accent-soft: rgba(15, 118, 110, 0.12);
-  --success: #16a34a;
-  --success-hover: #15803d;
-  --success-muted: rgba(22, 163, 74, 0.12);
-  --warning: #d97706;
-  --warning-muted: rgba(217, 119, 6, 0.12);
-  --danger: #dc2626;
-  --danger-muted: rgba(220, 38, 38, 0.12);
-  --header: #ffffff;
-  --input-bg: #ffffff;
-  --focus-ring: rgba(37, 99, 235, 0.45);
-  --nav-active-bg: #e2e8f0;
-  --nav-active-border: #2563eb;
-  --nav-active-text: #0f172a;
-  --table-zebra: #f4f7fb;
-  --breadcrumb-bg: #eef2f7;
-  --radius: 2px;
-  --radius-sm: 2px;
-  --shadow-sm: none;
-  --shadow-md: none;
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.4);
 }

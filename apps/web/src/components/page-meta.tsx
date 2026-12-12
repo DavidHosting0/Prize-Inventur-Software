@@ -17,6 +17,8 @@ export type PageMeta = {
   subtitle?: string;
   breadcrumbs?: Crumb[];
   actions?: ReactNode;
+  /** Shown next to the title, e.g. a status badge. */
+  titleAddon?: ReactNode;
 };
 
 type Store = {

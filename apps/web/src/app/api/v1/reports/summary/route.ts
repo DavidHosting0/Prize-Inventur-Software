@@ -7,6 +7,7 @@ import {
 } from "@/lib/api";
 import { requireHotelContext } from "@/lib/tenant";
 import { prisma } from "@/lib/db";
+import { stockUnitsValue } from "@/lib/liquid-stock";
 import { startOfDay, subDays } from "date-fns";
 
 export async function GET(req: Request) {
@@ -75,6 +76,8 @@ export async function GET(req: Request) {
                 sku: true,
                 minStock: true,
                 purchasePrice: true,
+                trackLiquid: true,
+                bottleContentMl: true,
               },
             },
             warehouse: { select: { name: true, code: true } },
@@ -91,7 +94,7 @@ export async function GET(req: Request) {
         warehouse: "LAGER",
         quantity: Number(sl.quantity),
         minStock: Number(sl.product.minStock),
-        value: Number(sl.quantity) * Number(sl.product.purchasePrice),
+        value: Number(stockUnitsValue(sl.product, sl.quantity)),
       }));
 
     const summary = {

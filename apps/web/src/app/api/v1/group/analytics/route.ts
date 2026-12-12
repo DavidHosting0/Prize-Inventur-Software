@@ -7,6 +7,7 @@ import {
 } from "@/lib/api";
 import { getAccessibleHotelIds, requireGroupAccount } from "@/lib/tenant";
 import { prisma } from "@/lib/db";
+import { stockUnitsValue } from "@/lib/liquid-stock";
 import { startOfDay, subDays } from "date-fns";
 
 export async function GET(req: Request) {
@@ -43,10 +44,11 @@ export async function GET(req: Request) {
           _sum: { total: true },
           _count: true,
         }),
+        // Waste in money: quantities of kg, pieces and bottles cannot be added.
         prisma.waste.groupBy({
           by: ["hotelId"],
           where: { hotelId: { in: hotelIds }, createdAt: { gte: from } },
-          _sum: { quantity: true },
+          _sum: { costValue: true },
           _count: true,
         }),
         prisma.purchaseOrder.groupBy({
@@ -59,7 +61,13 @@ export async function GET(req: Request) {
           select: {
             quantity: true,
             warehouse: { select: { hotelId: true } },
-            product: { select: { purchasePrice: true } },
+            product: {
+              select: {
+                purchasePrice: true,
+                trackLiquid: true,
+                bottleContentMl: true,
+              },
+            },
           },
         }),
         prisma.sale.findMany({
@@ -81,7 +89,7 @@ export async function GET(req: Request) {
     const wasteMap = new Map(
       wasteByHotel.map((w) => [
         w.hotelId,
-        { qty: Number(w._sum.quantity ?? 0), count: w._count },
+        { value: Number(w._sum.costValue ?? 0), count: w._count },
       ])
     );
     const ordersMap = new Map(
@@ -90,7 +98,7 @@ export async function GET(req: Request) {
     const stockMap = new Map<string, number>();
     for (const row of stockLevels) {
       const hid = row.warehouse.hotelId;
-      const val = Number(row.quantity) * Number(row.product.purchasePrice);
+      const val = Number(stockUnitsValue(row.product, row.quantity));
       stockMap.set(hid, (stockMap.get(hid) ?? 0) + val);
     }
 
@@ -107,9 +115,15 @@ export async function GET(req: Request) {
       return { date: key, revenue: seriesMap.get(key) ?? 0 };
     });
 
+    // A revenue series across hotels only makes sense in one currency.
+    const currencies = [...new Set(hotels.map((h) => h.currency))];
+    const currency = currencies.length === 1 ? currencies[0]! : null;
+
     return NextResponse.json({
       days,
       from,
+      currency,
+      currencies,
       byHotel: hotels.map((h) => ({
         id: h.id,
         name: h.name,
@@ -117,11 +131,11 @@ export async function GET(req: Request) {
         revenue: salesMap.get(h.id)?.revenue ?? 0,
         sales: salesMap.get(h.id)?.sales ?? 0,
         inventoryValue: stockMap.get(h.id) ?? 0,
-        wasteQty: wasteMap.get(h.id)?.qty ?? 0,
+        wasteValue: wasteMap.get(h.id)?.value ?? 0,
         wasteCount: wasteMap.get(h.id)?.count ?? 0,
         purchaseOrders: ordersMap.get(h.id) ?? 0,
       })),
-      series,
+      series: currency ? series : [],
     });
   } catch (e) {
     if (isNextResponse(e)) return e;

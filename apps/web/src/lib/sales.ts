@@ -284,6 +284,8 @@ export async function createPendingSale(user: SessionUser, input: CreateSaleInpu
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.create",
@@ -319,6 +321,13 @@ async function applySaleStock(
 ) {
   const warehouse = await getCentralWarehouse(user.hotelId, tx);
   const sign = direction === "SALE" ? -1 : 1;
+  // A till with a cost center (e.g. the bar till) books everything sold
+  // there to it; otherwise each article's group decides.
+  const sale = await tx.sale.findUnique({
+    where: { id: saleId },
+    select: { cashRegister: { select: { costCenterId: true } } },
+  });
+  const costCenterId = sale?.cashRegister?.costCenterId ?? undefined;
 
   for (const item of items) {
     if (item.recipeId) {
@@ -332,6 +341,7 @@ async function applySaleStock(
                   id: true,
                   trackLiquid: true,
                   bottleContentMl: true,
+                  unit: true,
                 },
               },
             },
@@ -352,6 +362,7 @@ async function applySaleStock(
           userId: user.id,
           delta: deltaQty.mul(sign),
           type: direction === "SALE" ? "SALE" : "RETURN",
+          costCenterId,
           reason: `${reason} (Rezept)`,
           referenceType: "Sale",
           referenceId: saleId,
@@ -374,6 +385,7 @@ async function applySaleStock(
       userId: user.id,
       delta: deltaQty.mul(sign),
       type: direction === "SALE" ? "SALE" : "RETURN",
+      costCenterId,
       reason,
       referenceType: "Sale",
       referenceId: saleId,
@@ -451,6 +463,8 @@ export async function paySale(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.pay",
@@ -494,6 +508,8 @@ export async function cancelSale(user: SessionUser, saleId: string) {
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.cancel",
@@ -552,6 +568,8 @@ export async function refundSale(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "sale.refund",

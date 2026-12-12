@@ -300,6 +300,8 @@ export default function DeliveryNoteScanPage() {
         matchStatus: "manual",
         matchMethod: method,
         matchConfidence: 100,
+        // Another article: the case conversion of the old match no longer applies.
+        packQty: null,
         purchasePrice:
           product.purchasePrice != null
             ? Number(product.purchasePrice)
@@ -682,6 +684,11 @@ export default function DeliveryNoteScanPage() {
                           {unmatched ? (
                             <div className="mt-1 text-sm text-[var(--danger)]">
                               {t("productNotFound")}
+                            </div>
+                          ) : null}
+                          {line.packQty && line.packQty > 1 ? (
+                            <div className="mt-1 text-sm font-medium text-[var(--primary)]">
+                              {t("caseConverted", { n: line.packQty })}
                             </div>
                           ) : null}
                         </div>

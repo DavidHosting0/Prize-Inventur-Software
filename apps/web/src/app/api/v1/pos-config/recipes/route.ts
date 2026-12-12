@@ -39,6 +39,7 @@ export async function GET() {
                 trackLiquid: i.product.trackLiquid,
                 bottleContentMl: i.product.bottleContentMl,
                 purchasePrice: i.product.purchasePrice,
+                unit: i.product.unit,
               },
               i.quantity,
               i.unit

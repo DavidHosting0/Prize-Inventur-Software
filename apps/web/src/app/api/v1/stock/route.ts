@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { stockValueSql } from "@/lib/liquid-stock";
 import {
   assertPermission,
   getSessionUser,
@@ -11,6 +13,7 @@ import { stockAdjustSchema } from "@prize/validators";
 import { applyStockChange } from "@/lib/stock";
 import { writeAuditLog } from "@/lib/audit";
 import { getCentralWarehouse } from "@/lib/warehouse";
+import { resolveCostCenterId } from "@/lib/cost-centers";
 
 export async function GET(req: Request) {
   try {
@@ -63,6 +66,8 @@ export async function GET(req: Request) {
               optimalStock: true,
               maxStock: true,
               purchasePrice: true,
+              trackLiquid: true,
+              bottleContentMl: true,
               isActive: true,
               category: { select: { name: true } },
               supplier: { select: { name: true } },
@@ -78,15 +83,20 @@ export async function GET(req: Request) {
 
     let critical = 0;
     let belowMin = 0;
-    let stockValue = 0;
     for (const row of items) {
       const qty = Number(row.quantity);
       const min = Number(row.product.minStock);
-      const price = Number(row.product.purchasePrice);
-      stockValue += qty * price;
       if (min > 0 && qty < min * 0.5) critical += 1;
       else if (min > 0 && qty < min) belowMin += 1;
     }
+    // Value of the whole Lager, not only of this page.
+    const [valueRow] = await prisma.$queryRaw<Array<{ value: unknown }>>`
+      SELECT COALESCE(SUM(${Prisma.raw(stockValueSql("sl.quantity", "p"))}), 0) AS value
+      FROM "StockLevel" sl
+      INNER JOIN "Product" p ON p.id = sl."productId"
+      WHERE sl."warehouseId" = ${warehouse.id}
+    `;
+    const stockValue = Number(valueRow?.value ?? 0);
 
     return NextResponse.json({
       items,
@@ -124,6 +134,8 @@ export async function POST(req: Request) {
     });
     if (!product) return jsonError("Product not found", 404, "PRODUCT_NOT_FOUND");
 
+    // A withdrawal for an outlet counts as its consumption.
+    const costCenterId = await resolveCostCenterId(hotelId, parsed.data.costCenterId ?? null);
     const result = await prisma.$transaction(async (tx) => {
       return applyStockChange(tx, {
         hotelId: hotelId,
@@ -133,6 +145,7 @@ export async function POST(req: Request) {
         delta: parsed.data.quantity,
         type: "MANUAL_ADJUSTMENT",
         reason: parsed.data.reason,
+        costCenterId,
       });
     });
 
@@ -155,6 +168,9 @@ export async function POST(req: Request) {
     return NextResponse.json(result);
   } catch (e) {
     if (isNextResponse(e)) return e;
+    if (e instanceof Error && e.message === "COST_CENTER_NOT_FOUND") {
+      return jsonError("Kostenstelle nicht gefunden", 400, "COST_CENTER_NOT_FOUND");
+    }
     if (e instanceof Error && e.message === "INSUFFICIENT_STOCK") {
       return jsonError("Nicht genügend Bestand", 400, "INSUFFICIENT_STOCK");
     }

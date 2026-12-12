@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Building2,
   BarChart3,
+  CalendarCheck,
   Users,
   Shield,
   Bot,
@@ -21,8 +22,7 @@ export type { LucideIcon };
 
 export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
   {
-    id: "overview",
-    titleKey: "sections.overview",
+    id: "main",
     items: [
       {
         href: "/group/dashboard",
@@ -32,6 +32,12 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         go: "d",
         alt: "1",
       },
+    ],
+  },
+  {
+    id: "hotels",
+    titleKey: "sections.hotels",
+    items: [
       {
         href: "/group/hotels",
         labelKey: "groupHotels",
@@ -39,6 +45,12 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         primary: true,
         go: "h",
         alt: "2",
+      },
+      {
+        href: "/group/inventory",
+        labelKey: "groupInventory",
+        icon: CalendarCheck,
+        go: "c",
       },
       {
         href: "/group/analytics",
@@ -59,30 +71,34 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         labelKey: "groupRevenue",
         icon: TrendingUp,
         go: "r",
+        demo: true,
       },
       {
         href: "/group/top-products",
         labelKey: "groupTopProducts",
         icon: Award,
         go: "t",
+        demo: true,
       },
       {
         href: "/group/savings",
         labelKey: "groupSavings",
         icon: Wallet,
         go: "s",
+        demo: true,
       },
       {
         href: "/group/insights",
         labelKey: "groupInsights",
         icon: Lightbulb,
         go: "n",
+        demo: true,
       },
     ],
   },
   {
-    id: "access",
-    titleKey: "sections.access",
+    id: "admin",
+    titleKey: "sections.admin",
     items: [
       {
         href: "/group/users",
@@ -98,13 +114,6 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         icon: Shield,
         go: "p",
       },
-    ],
-  },
-  {
-    id: "config",
-    titleKey: "sections.config",
-    collapsedByDefault: true,
-    items: [
       {
         href: "/group/ai-config",
         labelKey: "groupAiConfig",
@@ -118,16 +127,22 @@ export const GROUP_NAV_SECTIONS: NavSectionDef[] = [
         go: "e",
       },
       {
-        href: "/group/settings",
-        labelKey: "groupSettings",
-        icon: Settings,
-        go: ",",
-      },
-      {
         href: "/group/audit-logs",
         labelKey: "groupAuditLogs",
         icon: ScrollText,
         go: "l",
+      },
+    ],
+  },
+  {
+    id: "footer",
+    footer: true,
+    items: [
+      {
+        href: "/group/settings",
+        labelKey: "groupSettings",
+        icon: Settings,
+        go: ",",
       },
     ],
   },

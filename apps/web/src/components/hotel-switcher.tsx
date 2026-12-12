@@ -1,11 +1,12 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
-import { Building2, ArrowLeft } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { hotelAppPath, localeAppPath } from "@/lib/hotel-url";
+import { Building2, Check, ChevronsUpDown, LayoutGrid, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { areaFromBrowserPath, hotelAppPath, localeAppPath } from "@/lib/hotel-url";
+import { hotelColor, hotelInitials } from "@/lib/hotel-badge";
 
 type HotelRow = {
   id: string;
@@ -15,197 +16,197 @@ type HotelRow = {
   city: string | null;
 };
 
+/** Hotels a group account can open (shared by switcher and entry buttons). */
+export function useMyHotels(enabled: boolean) {
+  return useQuery({
+    queryKey: ["my-hotels"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/hotels");
+      if (!res.ok) throw new Error("Failed");
+      return (await res.json()) as { hotels: HotelRow[] };
+    },
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * Group accounts switch hotels with a plain link: same area in the other
+ * hotel (stock → stock), no detour over the group page, Ctrl-click opens it
+ * in a new tab. The URL carries the hotel, so tabs stay independent.
+ */
 export function HotelSwitcher() {
-  const { data: session, update } = useSession();
-  const qc = useQueryClient();
+  const { data: session } = useSession();
   const locale = useLocale();
   const t = useTranslations("group");
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [section, setSection] = useState("/dashboard");
   const ref = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const accountType = session?.user?.accountType;
-  const hotelId = session?.user?.hotelId ?? null;
-  const isGroup = accountType === "GROUP";
-  const isHotelAccount = accountType === "HOTEL";
+  const isGroup = session?.user?.accountType === "GROUP";
+  const currentSlug = session?.user?.hotelSlug ?? null;
+  const hotels = useMyHotels(isGroup);
+  const list = useMemo(() => hotels.data?.hotels ?? [], [hotels.data]);
+  const current = list.find((h) => h.slug === currentSlug);
 
-  const hotels = useQuery({
-    queryKey: ["my-hotels"],
-    queryFn: async () =>
-      (await fetch("/api/v1/hotels")).json() as Promise<{
-        hotels: HotelRow[];
-        currentHotelId: string | null;
-        canSwitch?: boolean;
-      }>,
-    enabled: open && isGroup,
-    staleTime: 5 * 60_000,
-  });
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((h) => `${h.name} ${h.city ?? ""}`.toLowerCase().includes(q));
+  }, [list, query]);
 
-  const switchHotel = useMutation({
-    mutationFn: async (nextHotelId: string | null) => {
-      const res = await fetch("/api/v1/hotels", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hotelId: nextHotelId }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error);
-      const body = await res.json();
-      await update({
-        hotelId: body.hotelId,
-        hotelSlug: body.slug,
-        hotelName: body.hotelName,
-        currency: body.currency,
-        hotelLocale: body.hotelLocale,
-      });
-      return body as { slug?: string | null; hotelId: string | null };
-    },
-    onSuccess: (body, nextHotelId) => {
-      setOpen(false);
-      qc.clear();
-      if (nextHotelId === null) {
-        window.location.href = localeAppPath(locale, "/group/dashboard");
-      } else {
-        const slug =
-          body.slug ||
-          hotels.data?.hotels.find((h) => h.id === nextHotelId)?.slug;
-        if (slug) {
-          window.location.href = hotelAppPath(slug, locale, "/dashboard");
-        } else {
-          window.location.href = `/${locale}/dashboard`;
-        }
-      }
-    },
-  });
+  function toggle() {
+    if (!open) {
+      // Same area in the other hotel; details (a count, an order) belong to
+      // this hotel, so their list is the target.
+      setSection(currentSlug ? areaFromBrowserPath(window.location.pathname) : "/dashboard");
+      setQuery("");
+    }
+    setOpen((v) => !v);
+  }
 
   useEffect(() => {
+    if (!open) return;
+    searchRef.current?.focus();
     function onDoc(e: MouseEvent) {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     }
-    if (open) document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open]);
 
-  // HOTEL accounts: name only, never a dropdown
-  if (isHotelAccount) {
+  if (!isGroup) {
+    // Hotel accounts: their hotel, no switching.
+    const name = session?.user?.hotelName ?? "";
     return (
-      <div className="chrome-btn hidden !min-h-[2.35rem] text-right tablet:inline-flex desktop:inline-flex">
-        <Building2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-        <span>
-          <div className="font-semibold leading-tight text-[var(--text)]">
-            {session?.user?.hotelName}
-          </div>
-          <div className="text-[10px] font-medium text-[var(--text-dim)]">
-            {session?.user?.currency}
-          </div>
+      <div className="workspace-btn pointer-events-none">
+        <HotelAvatar name={name} slug={currentSlug ?? name} />
+        <span className="min-w-0 mobile:hidden">
+          <b className="block max-w-[14rem] truncate text-[13px] font-semibold leading-tight">{name}</b>
+          <small className="block text-[11.5px] leading-tight text-[var(--text-dim)]">
+            {[t("hotelLabel"), session?.user?.currency].filter(Boolean).join(" · ")}
+          </small>
         </span>
       </div>
     );
   }
 
-  // GROUP with active hotel context: show hotel + back to group
-  if (isGroup && hotelId) {
-    return (
-      <div className="relative" ref={ref}>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="chrome-btn !min-h-[2.35rem] text-left"
-        >
-          <Building2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-          <span>
-            <div className="font-semibold leading-tight text-[var(--text)]">
-              {session?.user?.hotelName}
-            </div>
-            <div className="text-[10px] font-medium text-[var(--text-dim)]">
-              {session?.user?.currency}
-            </div>
-          </span>
-        </button>
-        {open ? (
-          <ul className="absolute right-0 z-50 mt-2 w-56 rounded-md border border-[var(--border)] bg-[var(--card)] py-1 shadow-xl">
-            <li>
-              <button
-                type="button"
-                disabled={switchHotel.isPending}
-                onClick={() => switchHotel.mutate(null)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--sidebar-hover)] disabled:opacity-50"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="font-medium">{t("backToGroup")}</span>
-              </button>
-            </li>
-            {(hotels.data?.hotels ?? []).map((h) => (
-              <li key={h.id}>
-                <button
-                  type="button"
-                  disabled={switchHotel.isPending || h.id === hotelId}
-                  onClick={() => switchHotel.mutate(h.id)}
-                  className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-[var(--sidebar-hover)] disabled:opacity-50"
-                >
-                  <span className="font-medium">{h.name}</span>
-                  <span className="text-xs text-[var(--text-dim)]">
-                    {h.city ?? ""} · {h.currency}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    );
-  }
-
-  // GROUP without hotel: optional switcher to enter context
-  if (isGroup && !hotelId) {
-    const list = hotels.data?.hotels ?? [];
-    return (
-      <div className="relative" ref={ref}>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="chrome-btn !min-h-[2.35rem] text-left"
-        >
-          <Building2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-          <span>
-            <div className="font-semibold leading-tight text-[var(--text)]">
-              {t("groupMode")}
-            </div>
-            <div className="text-[10px] font-medium text-[var(--text-dim)]">
-              {t("selectHotel")}
-            </div>
-          </span>
-        </button>
-        {open ? (
-          <ul className="absolute right-0 z-50 mt-2 w-56 rounded-md border border-[var(--border)] bg-[var(--card)] py-1 shadow-xl">
-            {list.length === 0 && !hotels.isLoading ? (
-              <li className="px-3 py-2 text-xs text-[var(--text-dim)]">
-                {t("noHotels")}
-              </li>
-            ) : null}
-            {list.map((h) => (
-              <li key={h.id}>
-                <button
-                  type="button"
-                  disabled={switchHotel.isPending}
-                  onClick={() => switchHotel.mutate(h.id)}
-                  className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-[var(--sidebar-hover)] disabled:opacity-50"
-                >
-                  <span className="font-medium">{h.name}</span>
-                  <span className="text-xs text-[var(--text-dim)]">
-                    {h.city ?? ""} · {h.currency}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    );
-  }
+  const title = currentSlug ? (current?.name ?? session?.user?.hotelName ?? "") : t("groupLabel");
+  const subtitle = currentSlug
+    ? [current?.city, session?.user?.currency].filter(Boolean).join(" · ")
+    : t("hotelCount", { n: list.length });
 
   return (
-    <div className="hidden text-right text-xs tablet:block desktop:block">
-      <div className="font-medium text-[var(--text)]">{session?.user?.hotelName}</div>
-      <div className="text-[var(--text-dim)]">{session?.user?.currency}</div>
+    <div className="relative min-w-0" ref={ref}>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className="workspace-btn"
+      >
+        {currentSlug ? (
+          <HotelAvatar name={title} slug={currentSlug} />
+        ) : (
+          <span className="hotel-avatar bg-[var(--navy)]">
+            <Building2 className="h-3.5 w-3.5" />
+          </span>
+        )}
+        <span className="min-w-0 mobile:hidden">
+          <b className="block max-w-[14rem] truncate text-[13px] font-semibold leading-tight">{title}</b>
+          <small className="block text-[11.5px] leading-tight text-[var(--text-dim)]">{subtitle}</small>
+        </span>
+        <ChevronsUpDown className="h-4 w-4 shrink-0 text-[var(--text-dim)]" />
+      </button>
+      {open ? (
+        <div className="popover absolute left-0 z-50 mt-2 w-[340px] max-w-[calc(100vw-2rem)]">
+          <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5">
+            <Search className="h-4 w-4 text-[var(--text-dim)]" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && shown[0]) {
+                  window.location.assign(hotelAppPath(shown[0].slug, locale, section));
+                }
+              }}
+              placeholder={t("searchHotels")}
+              aria-label={t("searchHotels")}
+              className="w-full bg-transparent text-[13px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)] focus-visible:outline-none"
+            />
+          </div>
+          <div className="popover-label">{t("groupLabel")}</div>
+          <a
+            href={localeAppPath(locale, "/group/dashboard")}
+            className="popover-item"
+            data-current={!currentSlug ? "true" : undefined}
+          >
+            <span className="hotel-avatar bg-[var(--navy)]">
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{t("groupOverview")}</span>
+              <span className="block text-[11.5px] text-[var(--text-dim)]">{t("compareHotels")}</span>
+            </span>
+            {!currentSlug ? <Check className="h-4 w-4 text-[var(--primary)]" /> : null}
+          </a>
+          <div className="popover-label">{t("hotelsLabel")}</div>
+          <ul role="listbox" className="max-h-80 overflow-y-auto pb-1.5">
+            {hotels.isLoading ? (
+              <li className="px-4 py-2 text-xs text-[var(--text-dim)]">…</li>
+            ) : null}
+            {!hotels.isLoading && shown.length === 0 ? (
+              <li className="px-4 py-2 text-xs text-[var(--text-dim)]">
+                {list.length ? t("noMatch") : t("noHotels")}
+              </li>
+            ) : null}
+            {shown.map((h) => {
+              const active = h.slug === currentSlug;
+              return (
+                <li key={h.id} role="option" aria-selected={active}>
+                  <a
+                    href={hotelAppPath(h.slug, locale, section)}
+                    aria-current={active ? "page" : undefined}
+                    className="popover-item"
+                  >
+                    <HotelAvatar name={h.name} slug={h.slug} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{h.name}</span>
+                      <span className="block text-[11.5px] text-[var(--text-dim)]">
+                        {[h.city, h.currency].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    {active ? <Check className="h-4 w-4 text-[var(--primary)]" /> : null}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--subtle)] px-3.5 py-2 text-[11.5px] text-[var(--text-dim)]">
+            <span>{t("sameAreaHint")}</span>
+            <span className="text-right">{t("newTabHint")}</span>
+          </div>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** Coloured two-letter badge for a hotel. */
+export function HotelAvatar({ name, slug }: { name: string; slug: string }) {
+  return (
+    <span className="hotel-avatar" style={{ background: hotelColor(slug) }} aria-hidden="true">
+      {hotelInitials(name)}
+    </span>
   );
 }

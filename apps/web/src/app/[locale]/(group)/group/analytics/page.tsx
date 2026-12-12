@@ -15,7 +15,8 @@ type HotelMetrics = {
   revenue: number;
   sales: number;
   inventoryValue: number;
-  wasteQty: number;
+  /** Waste at cost, in the hotel's currency. */
+  wasteValue: number;
   wasteCount: number;
   purchaseOrders: number;
 };
@@ -81,7 +82,7 @@ export default function GroupAnalyticsPage() {
                     {formatMoney(h.inventoryValue, h.currency, locale)}
                   </td>
                   <td className="px-4 py-2.5">
-                    {h.wasteQty} / {h.wasteCount}
+                    {formatMoney(h.wasteValue, h.currency, locale)} / {h.wasteCount}
                   </td>
                   <td className="px-4 py-2.5">{h.purchaseOrders}</td>
                   <td className="px-4 py-2.5">

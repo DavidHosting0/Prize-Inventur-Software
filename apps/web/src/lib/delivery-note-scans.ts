@@ -7,7 +7,7 @@ import type {
   UpdateDeliveryNoteScanInput,
 } from "@prize/validators";
 import { prisma } from "./db";
-import { applyStockChange } from "./stock";
+import { bookReceiptLine } from "./costing";
 import { getCentralWarehouse } from "./warehouse";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
@@ -46,6 +46,8 @@ export async function createDeliveryNoteScan(user: SessionUser) {
 
   await prisma.auditLog.create({
     data: {
+      organizationId: user.organizationId,
+      accountType: user.accountType,
       hotelId: user.hotelId,
       userId: user.id,
       action: "deliveryNoteScan.create",
@@ -110,6 +112,8 @@ export async function addDeliveryNotePage(
 
   await prisma.auditLog.create({
     data: {
+      organizationId: user.organizationId,
+      accountType: user.accountType,
       hotelId: user.hotelId,
       userId: user.id,
       action: "deliveryNoteScan.page",
@@ -318,6 +322,8 @@ export async function processDeliveryNoteScan(
 
     await prisma.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "deliveryNoteScan.ocr",
@@ -353,6 +359,8 @@ export async function processDeliveryNoteScan(
     });
     await prisma.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "deliveryNoteScan.ocrFailed",
@@ -413,6 +421,8 @@ export async function updateDeliveryNoteScan(
 
   await prisma.auditLog.create({
     data: {
+      organizationId: user.organizationId,
+      accountType: user.accountType,
       hotelId: user.hotelId,
       userId: user.id,
       action: "deliveryNoteScan.correct",
@@ -528,6 +538,24 @@ export async function confirmDeliveryNoteScan(
       throw new Error("SCAN_NOT_CONFIRMABLE");
     }
 
+    // Review lines come from the client: only products of this hotel.
+    const products = await tx.product.findMany({
+      where: {
+        hotelId: user.hotelId,
+        id: { in: toBook.map((line) => line.productId!) },
+      },
+      select: { id: true, purchasePrice: true },
+    });
+    const priceById = new Map(products.map((p) => [p.id, p.purchasePrice]));
+    if (toBook.some((line) => !priceById.has(line.productId!))) {
+      throw new Error("PRODUCT_NOT_FOUND");
+    }
+    /** Price from the note, or null when the note had none. */
+    const notePrice = (line: (typeof toBook)[number]) =>
+      line.purchasePrice != null && Number(line.purchasePrice) > 0
+        ? d(line.purchasePrice)
+        : null;
+
     const receipt = await tx.goodsReceipt.create({
       data: {
         hotelId: user.hotelId,
@@ -546,7 +574,8 @@ export async function confirmDeliveryNoteScan(
             qtyDelivered: d(line.quantity),
             qtyDamaged: d(0),
             qtyMissing: d(0),
-            purchasePrice: d(line.purchasePrice ?? 0),
+            // No price on the note: value the line at the current cost, not 0.
+            purchasePrice: notePrice(line) ?? priceById.get(line.productId!)!,
             expiryDate: line.expiryDate ? new Date(line.expiryDate) : null,
             batchNo: line.batchNo ?? null,
           })),
@@ -556,35 +585,23 @@ export async function confirmDeliveryNoteScan(
     });
 
     for (const item of receipt.items) {
-      const stockQty = item.qtyDelivered.sub(item.qtyDamaged);
-      if (stockQty.lte(0)) continue;
+      const received = item.qtyDelivered.sub(item.qtyDamaged);
+      if (received.lte(0)) continue;
+      const line = toBook.find((l) => l.productId === item.productId);
 
-      await applyStockChange(tx, {
+      // Same booking as a manual receipt: bottles → ml, moving average price,
+      // a missing price leaves the cost unchanged.
+      await bookReceiptLine(tx, {
         hotelId: user.hotelId,
-        productId: item.productId,
         warehouseId: warehouse.id,
         userId: user.id,
-        delta: stockQty,
-        type: "PURCHASE",
+        supplierId,
+        productId: item.productId,
+        receivedQty: received,
+        receiptPrice: (line && notePrice(line)) ?? d(0),
+        supplierSku: line?.recognizedSupplierSku ?? null,
         reason: `Wareneingang ${receipt.deliveryNoteNo ?? receipt.id}`,
-        referenceType: "GoodsReceipt",
         referenceId: receipt.id,
-      });
-
-      await tx.product.update({
-        where: { id: item.productId },
-        data: { purchasePrice: item.purchasePrice },
-      });
-
-      await tx.supplierProduct.create({
-        data: {
-          supplierId,
-          productId: item.productId,
-          purchasePrice: item.purchasePrice,
-          supplierSku:
-            toBook.find((l) => l.productId === item.productId)
-              ?.recognizedSupplierSku ?? null,
-        },
       });
     }
 
@@ -600,6 +617,8 @@ export async function confirmDeliveryNoteScan(
 
     await tx.auditLog.create({
       data: {
+        organizationId: user.organizationId,
+        accountType: user.accountType,
         hotelId: user.hotelId,
         userId: user.id,
         action: "deliveryNoteScan.confirm",

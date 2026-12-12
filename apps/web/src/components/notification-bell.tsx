@@ -77,20 +77,22 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative chrome-btn !min-h-[2.35rem] !px-2.5"
+        className="icon-btn"
+        aria-expanded={open}
         title={t("title")}
+        aria-label={t("title")}
       >
-        <Bell className="h-4 w-4" />
+        <Bell />
         {unread > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[9px] font-bold text-white">
+          <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-[var(--header)] bg-[var(--danger-dot)] px-1 text-[9px] font-semibold leading-none text-white">
             {unread > 9 ? "9+" : unread}
           </span>
         ) : null}
       </button>
 
       {open ? (
-        <div className="absolute right-0 z-50 mt-2 w-80 rounded-md border border-[var(--border)] bg-[var(--card)] shadow-xl">
-          <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
+        <div className="popover absolute right-0 z-50 mt-2 w-80">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-2.5">
             <div className="text-sm font-semibold">{t("title")}</div>
             <Button
               size="sm"
@@ -110,7 +112,7 @@ export function NotificationBell() {
               (list.data?.items ?? []).map((n) => (
                 <li
                   key={n.id}
-                  className={`border-b border-[var(--border)] px-3 py-2 ${
+                  className={`border-b border-[var(--border-subtle)] px-3.5 py-2.5 ${
                     n.isRead ? "opacity-70" : "bg-[var(--primary-muted)]/30"
                   }`}
                 >

@@ -21,6 +21,25 @@ export function formatStockQty(opts: {
   return `${Number(quantity.toFixed(1))} ml (≈ ${bottles.toFixed(2)} ${bottlesLabel})`;
 }
 
+/**
+ * Value of a stock quantity at purchase price. Liquid products keep stock in
+ * ml while purchasePrice is per bottle. Same rule as stockUnitsValue on the
+ * server.
+ */
+export function stockValue(
+  quantity: number,
+  product: {
+    purchasePrice: number | string;
+    trackLiquid?: boolean;
+    bottleContentMl?: number | string | null;
+  }
+): number {
+  const price = Number(product.purchasePrice);
+  const content = Number(product.bottleContentMl ?? 0);
+  if (product.trackLiquid && content > 0) return (quantity / content) * price;
+  return quantity * price;
+}
+
 export function mlToBottleInput(
   ml: number,
   bottleContentMl: number | string | null | undefined

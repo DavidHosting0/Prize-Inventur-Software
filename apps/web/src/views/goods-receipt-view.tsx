@@ -94,7 +94,11 @@ export default function GoodsReceiptPage() {
   const [pending, setPending] = useState<{
     product: ResolvedBarcodeProduct;
     qty: number;
+    /** Units in the scanned case; 1 for a single item. */
+    packQty: number;
   } | null>(null);
+  /** Short confirmation after a case was scanned. */
+  const [notice, setNotice] = useState<string | null>(null);
   const restoredRef = useRef(false);
   const createdHandledRef = useRef<string | null>(null);
 
@@ -182,7 +186,9 @@ export default function GoodsReceiptPage() {
   async function onScan(code: string) {
     setError(null);
     setUnknownCode(null);
-    const result = await resolveBarcode(code);
+    setNotice(null);
+    // A case code books all units of the case at once.
+    const result = await resolveBarcode(code, { packs: true });
     if (result.status === "unknown") {
       setUnknownCode(result.code);
       setPending(null);
@@ -196,11 +202,15 @@ export default function GoodsReceiptPage() {
       setError(result.message);
       return;
     }
+    const packQty = result.packQty;
     if (cameraOpen) {
-      setPending({ product: result.product, qty: 1 });
+      setPending({ product: result.product, qty: packQty, packQty });
       return;
     }
-    addProductLine(result.product, 1);
+    addProductLine(result.product, packQty);
+    if (packQty > 1) {
+      setNotice(tb("packScanned", { name: result.product.name, n: packQty }));
+    }
   }
 
   const createMutation = useMutation({
@@ -316,6 +326,11 @@ export default function GoodsReceiptPage() {
                 </div>
               </div>
             </div>
+            {pending.packQty > 1 ? (
+              <div className="mb-3 text-sm font-semibold text-[var(--primary)]">
+                {tb("packOf", { n: pending.packQty })}
+              </div>
+            ) : null}
             {discrepancy != null && discrepancy !== 0 ? (
               <div className="mb-3 text-sm text-[var(--danger)]">
                 {tb("difference")}: {discrepancy > 0 ? `+${discrepancy}` : discrepancy}
@@ -393,6 +408,11 @@ export default function GoodsReceiptPage() {
                   <Camera className="h-4 w-4" />
                 </Button>
               </div>
+              {notice ? (
+                <div role="status" className="text-sm font-medium text-[var(--success)]">
+                  {notice}
+                </div>
+              ) : null}
 
               {unknownCode ? (
                 <UnknownBarcodeActions

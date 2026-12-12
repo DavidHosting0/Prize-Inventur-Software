@@ -9,7 +9,7 @@ const ibmPlex = IBM_Plex_Sans({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#0f172a",
+  themeColor: "#ffffff",
 };
 
 export const metadata: Metadata = {
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Prize Hotel",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   icons: {
     icon: [
@@ -38,7 +38,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="de" data-theme="dark" suppressHydrationWarning>
+    <html lang="de" data-theme="light" suppressHydrationWarning>
       <body className={`${ibmPlex.variable} font-sans antialiased`} style={{ fontFamily: "var(--font-ibm), var(--font-sans)" }}>
         {children}
       </body>

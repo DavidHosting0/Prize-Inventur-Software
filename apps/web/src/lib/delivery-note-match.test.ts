@@ -27,6 +27,19 @@ const catalog = [
 ];
 
 describe("matchProductLine", () => {
+  it("matches a learned case code and says how many units it holds", () => {
+    const withCase = [
+      { ...catalog[1]!, extraCodes: [{ code: "2000000000017", packQty: 6 }] },
+      catalog[0]!,
+    ];
+    const result = matchProductLine(
+      { productName: "Wasser Karton", ean: "2000000000017", quantity: 3 },
+      withCase,
+      "s1"
+    );
+    expect(result).toMatchObject({ productId: "p2", matchMethod: "ean_case", packQty: 6 });
+  });
+
   it("matches exact EAN first", () => {
     const result = matchProductLine(
       {

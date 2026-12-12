@@ -11,11 +11,16 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   ExternalLink,
+  ShoppingCart,
+  SlidersHorizontal,
 } from "lucide-react";
-import { Badge, Button, Input, Label } from "@prize/ui";
+import { Badge, Button, Input, Label, buttonClassName } from "@prize/ui";
 import { formatMoney, toNumber } from "@/lib/money";
-import { Link } from "@/i18n/navigation";
+import { stockValue } from "@/lib/liquid-stock-format";
+import { HotelLink } from "@/components/hotel-link";
+import { displayQty, stockTone } from "@/lib/stock-display";
 import { InlineAlert } from "@/components/inline-alert";
+import { CostCenterSelect } from "@/components/cost-center-select";
 
 type StockDetailPanelProps = {
   productId: string | null;
@@ -45,7 +50,7 @@ function StockSparkline({
   const values = points.map((p) => Number(p.quantityAfter));
   if (values.length < 2) {
     return (
-      <div className="flex h-16 items-center justify-center rounded border border-dashed border-[var(--border)] bg-[var(--input-bg)] text-xs text-[var(--text-dim)]">
+      <div className="flex h-16 items-center justify-center rounded-[var(--radius-sm)] border border-dashed border-[var(--border)] text-xs text-[var(--text-dim)]">
         —
       </div>
     );
@@ -66,7 +71,7 @@ function StockSparkline({
   return (
     <svg
       viewBox={`0 0 ${w} ${h}`}
-      className="h-16 w-full rounded border border-[var(--border)] bg-[var(--input-bg)]"
+      className="h-16 w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)]"
       preserveAspectRatio="none"
       aria-hidden
     >
@@ -88,52 +93,42 @@ function StockLevelBar({
   min,
   optimal,
   max,
+  format,
+  labels,
 }: {
   qty: number;
   min: number;
   optimal: number;
   max: number;
+  format: (n: number) => string;
+  labels: { min: string; target: string };
 }) {
   const ceiling = Math.max(max, optimal, min, qty, 1);
   const pct = Math.min(100, (qty / ceiling) * 100);
   const minPct = Math.min(100, (min / ceiling) * 100);
-  const optPct = Math.min(100, (optimal / ceiling) * 100);
-  const tone =
-    min > 0 && qty < min * 0.5
-      ? "var(--danger)"
-      : min > 0 && qty < min
-        ? "var(--warning)"
-        : "var(--success)";
+  const tone = stockTone(qty, min);
+  const fill =
+    tone === "danger" ? "var(--danger-dot)" : tone === "warning" ? "var(--warning-dot)" : "var(--primary)";
+  const end = optimal > 0 ? optimal : max;
 
   return (
-    <div className="space-y-1.5">
-      <div className="relative h-2.5 overflow-hidden rounded-sm bg-[var(--border-subtle)]">
+    <div>
+      <div className="relative h-1.5 overflow-hidden rounded-full bg-[#e3e8ef]">
         <div
-          className="absolute inset-y-0 left-0 rounded-sm transition-[width]"
-          style={{ width: `${pct}%`, background: tone }}
+          className="absolute inset-y-0 left-0 rounded-full transition-[width]"
+          style={{ width: `${pct}%`, background: fill }}
         />
         {min > 0 ? (
           <div
-            className="absolute inset-y-0 w-px bg-[var(--text)]/50"
+            className="absolute inset-y-0 w-0.5 bg-[var(--text-dim)]"
             style={{ left: `${minPct}%` }}
-            title="Min"
-          />
-        ) : null}
-        {optimal > 0 ? (
-          <div
-            className="absolute inset-y-0 w-px bg-[var(--primary)]/70"
-            style={{ left: `${optPct}%` }}
-            title="Opt"
+            title={labels.min}
           />
         ) : null}
       </div>
-      <div className="flex justify-between text-[10px] tabular-nums text-[var(--text-dim)]">
+      <div className="mt-1.5 flex justify-between text-[11.5px] tabular-nums text-[var(--text-dim)]">
         <span>0</span>
-        <span>
-          Min {min}
-          {optimal > 0 ? ` · Opt ${optimal}` : ""}
-          {max > 0 ? ` · Max ${max}` : ""}
-        </span>
+        {end > 0 ? <span>{optimal > 0 ? labels.target : "Max"} {format(end)}</span> : null}
       </div>
     </div>
   );
@@ -148,14 +143,19 @@ export function StockDetailPanel({
 }: StockDetailPanelProps) {
   const t = useTranslations("stock");
   const tc = useTranslations("common");
+  const tcc = useTranslations("costCenters");
   const qc = useQueryClient();
   const [tab, setTab] = useState<TabId>("overview");
+  const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustQty, setAdjustQty] = useState(0);
   const [adjustReason, setAdjustReason] = useState("");
+  /** Set for a withdrawal by an outlet; empty for a plain correction. */
+  const [adjustCostCenter, setAdjustCostCenter] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setTab("overview");
+    setAdjustOpen(false);
     setAdjustQty(0);
     setAdjustReason("");
     setError(null);
@@ -190,6 +190,7 @@ export function StockDetailPanel({
           productId,
           quantity: adjustQty,
           reason: adjustReason || t("manualReason"),
+          costCenterId: adjustCostCenter || null,
         }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
@@ -198,6 +199,7 @@ export function StockDetailPanel({
     onSuccess: () => {
       setAdjustQty(0);
       setAdjustReason("");
+      setAdjustCostCenter("");
       setError(null);
       qc.invalidateQueries({ queryKey: ["stock"] });
       qc.invalidateQueries({ queryKey: ["stock-detail", productId] });
@@ -213,261 +215,204 @@ export function StockDetailPanel({
   const min = toNumber(product?.minStock ?? 0);
   const optimal = toNumber(product?.optimalStock ?? 0);
   const max = toNumber(product?.maxStock ?? 0);
-  const value = qty * toNumber(product?.purchasePrice ?? 0);
-
-  const statusTone = useMemo(() => {
-    if (min > 0 && qty < min * 0.5) return "danger" as const;
-    if (min > 0 && qty < min) return "warning" as const;
-    return "success" as const;
-  }, [qty, min]);
-
-  const statusLabel =
-    statusTone === "danger"
-      ? t("statusCritical")
-      : statusTone === "warning"
-        ? t("statusLow")
-        : t("statusOk");
+  const value = product ? stockValue(qty, product) : 0;
+  const statusTone = useMemo(() => stockTone(qty, min), [qty, min]);
+  const numFmt = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }), [locale]);
 
   if (!productId) return null;
 
+  const shown = (n: number) => (product ? displayQty(n, product).amount : n);
+  const unit = product ? displayQty(qty, product).unit : "PIECE";
+  const unitLabel = t.has(`unitShort.${unit}`) ? t(`unitShort.${unit}`) : unit;
+  const amount = (n: number) => `${numFmt.format(shown(n))} ${unitLabel}`;
+  const statusLabel =
+    statusTone === "danger" ? t("statusCritical") : statusTone === "warning" ? t("statusLow") : t("statusOk");
+
   const tabs: { id: TabId; label: string; count?: number }[] = [
     { id: "overview", label: t("tabOverview") },
-    {
-      id: "movements",
-      label: t("tabMovements"),
-      count: detail.data?.movements?.length,
-    },
-    {
-      id: "deliveries",
-      label: t("tabDeliveries"),
-      count: detail.data?.deliveries?.length,
-    },
+    { id: "movements", label: t("tabMovements"), count: detail.data?.movements?.length },
+    { id: "deliveries", label: t("tabDeliveries"), count: detail.data?.deliveries?.length },
   ];
 
   return (
     <>
       <button
         type="button"
-        className="fixed inset-0 z-40 bg-black/40 desktop:bg-black/25"
+        className="fixed inset-0 z-40 bg-black/30 desktop:hidden"
         aria-label={tc("close")}
         onClick={onClose}
       />
       <aside
         role="dialog"
-        aria-modal="true"
         aria-label={t("detailTitle")}
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[440px] flex-col border-l border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-md)]"
+        className="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-[440px] flex-col border-l border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-md)] desktop:top-14 desktop:z-30 desktop:w-[360px] desktop:shadow-none"
       >
-        <header className="flex items-start gap-3 border-b border-[var(--border)] px-4 py-3">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]">
-            <Package className="h-4 w-4" />
+        <header className="flex items-start gap-3 px-5 pb-3 pt-5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[var(--primary-line)] bg-[var(--primary-muted)] text-[var(--primary)]">
+            <Package className="h-5 w-5" />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 pt-0.5">
             {detail.isLoading || !product ? (
               <div className="text-sm text-[var(--text-muted)]">{tc("loading")}</div>
             ) : (
               <>
-                <div className="truncate text-[15px] font-semibold text-[var(--text)]">
-                  {product.name}
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--text-dim)]">
-                  <span className="font-mono">{product.sku}</span>
-                  {product.category?.name ? (
-                    <>
-                      <span>·</span>
-                      <span>{product.category.name}</span>
-                    </>
-                  ) : null}
-                  {product.barcode ? (
-                    <>
-                      <span>·</span>
-                      <span className="font-mono">{product.barcode}</span>
-                    </>
-                  ) : null}
+                <div className="truncate text-[15px] font-semibold text-[var(--text)]">{product.name}</div>
+                <div className="mt-0.5 truncate font-mono text-[11.5px] text-[var(--text-dim)]">
+                  {[product.sku, product.barcode].filter(Boolean).join(" · ")}
                 </div>
               </>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]"
-            aria-label={tc("close")}
-          >
+          <button type="button" onClick={onClose} className="icon-btn -mr-1.5 -mt-1" aria-label={tc("close")}>
             <X className="h-4 w-4" />
           </button>
         </header>
 
         {product ? (
-          <>
-            <div className="border-b border-[var(--border)] bg-[var(--bg)] px-4 py-3">
-              <div className="mb-2 flex items-end justify-between gap-3">
-                <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">
-                    {t("quantity")}
-                  </div>
-                  <div className="mt-0.5 flex items-baseline gap-2">
-                    <span className="text-2xl font-bold tabular-nums tracking-tight text-[var(--text)]">
-                      {qty}
-                    </span>
-                    <span className="text-xs text-[var(--text-muted)]">
-                      {product.unit}
-                    </span>
-                    <Badge tone={statusTone}>{statusLabel}</Badge>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">
-                    {t("value")}
-                  </div>
-                  <div className="text-sm font-semibold tabular-nums">
-                    {formatMoney(value, currency, locale)}
-                  </div>
-                </div>
-              </div>
-              <StockLevelBar qty={qty} min={min} optimal={optimal} max={max} />
-              <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                <div className="rounded border border-[var(--border-subtle)] bg-[var(--card)] px-2 py-1.5">
-                  <div className="text-[var(--text-dim)]">{t("reserved")}</div>
-                  <div className="font-semibold tabular-nums">{reserved}</div>
-                </div>
-                <div className="rounded border border-[var(--border-subtle)] bg-[var(--card)] px-2 py-1.5">
-                  <div className="text-[var(--text-dim)]">{t("available")}</div>
-                  <div className="font-semibold tabular-nums">
-                    {Math.max(0, qty - reserved)}
-                  </div>
-                </div>
-                <div className="rounded border border-[var(--border-subtle)] bg-[var(--card)] px-2 py-1.5">
-                  <div className="text-[var(--text-dim)]">{t("lastMovement")}</div>
-                  <div className="truncate font-medium tabular-nums">
-                    {stockLevel?.lastMovementAt
-                      ? new Date(stockLevel.lastMovementAt).toLocaleDateString(
-                          locale
-                        )
-                      : "—"}
-                  </div>
-                </div>
-              </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+            <div className="mb-4 flex flex-wrap gap-1.5">
+              <Badge tone={statusTone}>{statusLabel}</Badge>
+              {product.category?.name ? <Badge>{product.category.name}</Badge> : null}
             </div>
 
-            <nav className="flex border-b border-[var(--border)] px-2">
+            <div className={`mb-4 grid gap-2 ${canAdjust ? "grid-cols-3" : "grid-cols-2"}`}>
+              {canAdjust ? (
+                <Button
+                  variant="secondary"
+                  className="justify-center px-2"
+                  aria-expanded={adjustOpen}
+                  onClick={() => {
+                    setTab("overview");
+                    setAdjustOpen((v) => !v);
+                  }}
+                >
+                  <SlidersHorizontal className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                  {t("correction")}
+                </Button>
+              ) : null}
+              <HotelLink
+                href="/orders"
+                className={buttonClassName({ variant: "secondary", className: "justify-center px-2" })}
+              >
+                <ShoppingCart className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                {t("order")}
+              </HotelLink>
+              <HotelLink
+                href={`/products/${product.id}`}
+                title={t("openProduct")}
+                className={buttonClassName({ variant: "secondary", className: "justify-center px-2" })}
+              >
+                <ExternalLink className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                {t("article")}
+              </HotelLink>
+            </div>
+
+            {canAdjust && adjustOpen ? (
+              <div className="mb-4 rounded-[var(--radius)] border border-[var(--primary-line)] bg-[var(--primary-muted)]/40 p-3">
+                {error ? <InlineAlert className="!mb-2">{error}</InlineAlert> : null}
+                <div className="grid grid-cols-[96px_1fr] gap-2">
+                  <div>
+                    <Label>{t("quantity")} (+/−)</Label>
+                    <Input
+                      type="number"
+                      value={adjustQty}
+                      onChange={(e) => setAdjustQty(Number(e.target.value) || 0)}
+                    />
+                  </div>
+                  <div>
+                    <Label>{tc("reason")}</Label>
+                    <Input
+                      value={adjustReason}
+                      onChange={(e) => setAdjustReason(e.target.value)}
+                      placeholder={t("manualReason")}
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Label>{tcc("label")}</Label>
+                    <CostCenterSelect
+                      value={adjustCostCenter}
+                      onChange={setAdjustCostCenter}
+                      emptyLabel={tcc("none")}
+                    />
+                  </div>
+                  <Button disabled={adjustQty === 0 || adjust.isPending} onClick={() => adjust.mutate()}>
+                    {t("adjust")}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="mb-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--subtle)] px-4 py-3.5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-[12.5px] font-medium text-[var(--text-muted)]">{t("stockLabel")}</span>
+                <span className="text-[12px] tabular-nums text-[var(--text-dim)]">
+                  {[
+                    min > 0 ? t("minShort", { n: numFmt.format(shown(min)) }) : null,
+                    optimal > 0 ? t("targetShort", { n: numFmt.format(shown(optimal)) }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+              <div className="mb-2.5 mt-1 text-[22px] font-semibold tabular-nums">{amount(qty)}</div>
+              <StockLevelBar
+                qty={qty}
+                min={min}
+                optimal={optimal}
+                max={max}
+                format={(n) => numFmt.format(shown(n))}
+                labels={{ min: t("minStock"), target: t("optimalStock") }}
+              />
+            </div>
+
+            <dl className="mb-5 grid grid-cols-2 gap-x-4 gap-y-3">
+              {[
+                [t("colAvgPrice"), `${formatMoney(toNumber(product.purchasePrice), currency, locale)} / ${unitLabel}`],
+                [t("value"), formatMoney(value, currency, locale)],
+                [t("reserved"), amount(reserved)],
+                [t("available"), amount(Math.max(0, qty - reserved))],
+                [t("supplier"), product.supplier?.name ?? "—"],
+                [
+                  t("lastMovement"),
+                  stockLevel?.lastMovementAt ? new Date(stockLevel.lastMovementAt).toLocaleDateString(locale) : "—",
+                ],
+              ].map(([label, val]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-[12px] text-[var(--text-dim)]">{label}</dt>
+                  <dd className="truncate text-[13px] font-semibold tabular-nums">{val}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <nav className="tab-row mb-1">
               {tabs.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`relative px-3 py-2.5 text-xs font-semibold transition-colors ${
-                    tab === item.id
-                      ? "text-[var(--primary)]"
-                      : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                  }`}
+                  data-active={tab === item.id ? "true" : undefined}
                 >
                   {item.label}
                   {typeof item.count === "number" ? (
-                    <span className="ml-1.5 tabular-nums text-[var(--text-dim)]">
-                      {item.count}
-                    </span>
-                  ) : null}
-                  {tab === item.id ? (
-                    <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--primary)]" />
+                    <span className="ml-1.5 tabular-nums text-[var(--text-dim)]">{item.count}</span>
                   ) : null}
                 </button>
               ))}
             </nav>
 
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="-mx-5">
               {detail.isError ? (
                 <div className="p-4">
-                  <InlineAlert>
-                    {(detail.error as Error)?.message ?? tc("error")}
-                  </InlineAlert>
+                  <InlineAlert>{(detail.error as Error)?.message ?? tc("error")}</InlineAlert>
                 </div>
               ) : null}
 
               {tab === "overview" ? (
-                <div className="space-y-4 p-4">
-                  <div>
-                    <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">
-                      {t("stockHistory")}
-                    </div>
-                    <StockSparkline points={detail.data?.history ?? []} />
-                  </div>
-
-                  <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
-                    <div>
-                      <dt className="text-[var(--text-dim)]">{t("supplier")}</dt>
-                      <dd className="font-medium">
-                        {product.supplier?.name ?? "—"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--text-dim)]">{t("purchasePrice")}</dt>
-                      <dd className="font-medium tabular-nums">
-                        {formatMoney(
-                          toNumber(product.purchasePrice),
-                          currency,
-                          locale
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--text-dim)]">{t("minStock")}</dt>
-                      <dd className="font-medium tabular-nums">{min}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--text-dim)]">{t("optimalStock")}</dt>
-                      <dd className="font-medium tabular-nums">
-                        {optimal || "—"}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {canAdjust ? (
-                    <div className="rounded-md border border-[var(--border)] bg-[var(--bg)] p-3">
-                      <div className="mb-2 text-xs font-semibold text-[var(--text)]">
-                        {t("adjust")}
-                      </div>
-                      {error ? (
-                        <InlineAlert className="!mb-2">{error}</InlineAlert>
-                      ) : null}
-                      <div className="flex flex-wrap items-end gap-2">
-                        <div>
-                          <Label>{t("quantity")} (+/−)</Label>
-                          <Input
-                            type="number"
-                            className="w-24"
-                            value={adjustQty}
-                            onChange={(e) =>
-                              setAdjustQty(Number(e.target.value) || 0)
-                            }
-                          />
-                        </div>
-                        <div className="min-w-[140px] flex-1">
-                          <Label>{tc("reason")}</Label>
-                          <Input
-                            value={adjustReason}
-                            onChange={(e) => setAdjustReason(e.target.value)}
-                            placeholder={t("manualReason")}
-                          />
-                        </div>
-                        <Button
-                          size="sm"
-                          disabled={adjustQty === 0 || adjust.isPending}
-                          onClick={() => adjust.mutate()}
-                        >
-                          {t("adjust")}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <Link
-                    href={`/products/${product.id}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary)] hover:underline"
-                  >
-                    {t("openProduct")}
-                    <ExternalLink className="h-3 w-3" />
-                  </Link>
+                <div className="px-5 pt-3">
+                  <div className="mb-1.5 text-[12px] text-[var(--text-dim)]">{t("stockHistory")}</div>
+                  <StockSparkline points={detail.data?.history ?? []} />
                 </div>
               ) : null}
 
@@ -658,7 +603,7 @@ export function StockDetailPanel({
                 </div>
               ) : null}
             </div>
-          </>
+          </div>
         ) : null}
       </aside>
     </>

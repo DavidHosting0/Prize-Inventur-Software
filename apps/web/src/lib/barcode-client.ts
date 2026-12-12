@@ -25,7 +25,13 @@ export type ResolvedBarcodeProduct = {
 };
 
 export type ResolveBarcodeResult =
-  | { status: "found"; product: ResolvedBarcodeProduct; code: string }
+  | {
+      status: "found";
+      product: ResolvedBarcodeProduct;
+      code: string;
+      /** Units one scan stands for: more than 1 for a case code. */
+      packQty: number;
+    }
   | { status: "unknown"; code: string }
   | { status: "inactive"; code: string; productId?: string }
   | { status: "error"; code: string; message: string };
@@ -33,7 +39,9 @@ export type ResolveBarcodeResult =
 export { normalizeBarcode };
 
 export async function resolveBarcode(
-  rawCode: string
+  rawCode: string,
+  /** packs: also find case codes (receiving, counting; never the till). */
+  opts: { packs?: boolean } = {}
 ): Promise<ResolveBarcodeResult> {
   const code = normalizeBarcode(rawCode);
   if (!code) {
@@ -42,12 +50,12 @@ export async function resolveBarcode(
 
   try {
     const res = await fetch(
-      `/api/v1/products/barcode/${encodeURIComponent(code)}`
+      `/api/v1/products/barcode/${encodeURIComponent(code)}${opts.packs ? "?packs=1" : ""}`
     );
     const body = await res.json().catch(() => ({}));
 
     if (res.ok) {
-      return { status: "found", product: body, code };
+      return { status: "found", product: body, code, packQty: Number(body.packQty ?? 1) || 1 };
     }
 
     const errCode = body?.code as string | undefined;

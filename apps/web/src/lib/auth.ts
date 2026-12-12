@@ -297,10 +297,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (userId) {
         const exists = await prisma.user.findUnique({
           where: { id: userId },
-          select: { id: true },
+          select: { id: true, isActive: true },
         });
-        if (!exists) {
-          // Force logout path: empty id so layouts redirect to login
+        if (!exists || !exists.isActive) {
+          // Force logout path: empty id so layouts redirect to login.
+          // A deactivated user loses access at once, not when the JWT ends.
           const user = session.user as Session["user"];
           user.id = "";
           return session;

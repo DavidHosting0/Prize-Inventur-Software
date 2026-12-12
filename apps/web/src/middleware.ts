@@ -3,7 +3,12 @@ import type { NextRequest } from "next/server";
 import createMiddleware from "next-intl/middleware";
 import { getToken } from "next-auth/jwt";
 import { routing } from "./i18n/routing";
-import { RESERVED_PATH_SEGMENTS, hotelAppPath, localeAppPath } from "./lib/hotel-url";
+import {
+  HOTEL_SLUG_HEADER,
+  RESERVED_PATH_SEGMENTS,
+  hotelAppPath,
+  localeAppPath,
+} from "./lib/hotel-url";
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -69,19 +74,14 @@ export default async function middleware(request: NextRequest) {
     const rewritePath = rest ? `/${locale}/${rest}` : `/${locale}`;
 
     if (!isAuthed) {
-      return NextResponse.redirect(
-        new URL(localeAppPath(locale, "/login"), request.url)
-      );
+      const login = new URL(localeAppPath(locale, "/login"), request.url);
+      login.searchParams.set("next", pathname);
+      return NextResponse.redirect(login);
     }
 
-    if (accountType === "GROUP" && (!hotelId || hotelId === "")) {
-      return NextResponse.redirect(
-        new URL(localeAppPath(locale, "/group/dashboard"), request.url)
-      );
-    }
-
-    // Bound hotel session must match URL slug
-    if (hotelSlug && hotelSlug !== urlHotelSlug) {
+    // Group accounts work in the hotel of the URL; the server checks access.
+    // Hotel accounts are bound to their own hotel.
+    if (accountType !== "GROUP" && hotelSlug && hotelSlug !== urlHotelSlug) {
       return NextResponse.redirect(
         new URL(hotelAppPath(hotelSlug, locale, "/dashboard"), request.url)
       );
@@ -91,7 +91,7 @@ export default async function middleware(request: NextRequest) {
     url.pathname = rewritePath;
 
     const requestHeaders = new Headers(request.headers);
-    requestHeaders.set("x-hotel-slug", urlHotelSlug);
+    requestHeaders.set(HOTEL_SLUG_HEADER, urlHotelSlug);
 
     return NextResponse.rewrite(url, {
       request: { headers: requestHeaders },

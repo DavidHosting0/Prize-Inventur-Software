@@ -11,6 +11,8 @@ export const PERMISSIONS = [
   "inventory.create",
   "inventory.edit",
   "inventory.close",
+  /** Approve counts with a large total variance (management / group). */
+  "inventory.approve_high",
   "stock.view",
   "stock.adjust",
   "pos.sell",
@@ -180,7 +182,44 @@ export type InventorySettingsJson = {
   liquidStep: number;
   staleOpenDays: number;
   showMlAlongsideBottles: boolean;
+  /**
+   * Blind count: people who count (without inventory.close) never see the
+   * book quantity or the variance while the count is open.
+   */
+  blindCount: boolean;
+  /** Whoever counted a count may not approve it. */
+  fourEyesApproval: boolean;
+  /**
+   * A line is recounted once when its value variance reaches this amount
+   * (hotel currency) … 0 = off.
+   */
+  recountThresholdValue: number;
+  /** … or when the variance reaches this share of the book quantity (%). 0 = off. */
+  recountThresholdPercent: number;
+  /** Lines with a value variance from this amount need a reason. 0 = every variance. */
+  reasonThresholdValue: number;
+  /**
+   * Total |value variance| from which management or the group must approve
+   * (permission inventory.approve_high). 0 = off.
+   */
+  highApprovalThreshold: number;
+  /** Reasons offered for a variance. */
+  varianceReasons: string[];
+  /** Cycle count: days between counts of A, B and C articles. */
+  cycleIntervalDays: { A: number; B: number; C: number };
+  /** Cycle count: most articles on one sheet. */
+  cycleMaxItems: number;
 };
+
+export const DEFAULT_VARIANCE_REASONS = [
+  "Bruch / Verderb",
+  "Ausschank / Verbrauch nicht gebucht",
+  "Einladung / Kulanz nicht gebucht",
+  "Fehlbuchung Wareneingang",
+  "Zählfehler",
+  "Diebstahl / Verlust",
+  "Sonstiges",
+] as const;
 
 export const DEFAULT_INVENTORY_SETTINGS: InventorySettingsJson = {
   requireReviewBeforeClose: true,
@@ -190,7 +229,27 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettingsJson = {
   liquidStep: 0.05,
   staleOpenDays: 14,
   showMlAlongsideBottles: true,
+  blindCount: true,
+  fourEyesApproval: true,
+  recountThresholdValue: 50,
+  recountThresholdPercent: 0,
+  reasonThresholdValue: 20,
+  highApprovalThreshold: 1000,
+  varianceReasons: [...DEFAULT_VARIANCE_REASONS],
+  cycleIntervalDays: { A: 30, B: 90, C: 180 },
+  cycleMaxItems: 30,
 };
+
+export const INVENTORY_COUNT_TYPES = ["FULL", "PARTIAL", "CYCLE"] as const;
+export type InventoryCountTypeCode = (typeof INVENTORY_COUNT_TYPES)[number];
+
+export const INVENTORY_FREQUENCIES = [
+  "WEEKLY",
+  "MONTHLY",
+  "QUARTERLY",
+  "YEARLY",
+] as const;
+export type InventoryFrequencyCode = (typeof INVENTORY_FREQUENCIES)[number];
 
 export const POS_ARTICLE_TYPES = ["PRODUCT", "RECIPE"] as const;
 export type PosArticleType = (typeof POS_ARTICLE_TYPES)[number];

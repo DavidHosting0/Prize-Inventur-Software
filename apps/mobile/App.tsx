@@ -14,14 +14,16 @@ import { DashboardScreen } from "./src/screens/DashboardScreen";
 import { ProductsScreen } from "./src/screens/ProductsScreen";
 import { StockScreen } from "./src/screens/StockScreen";
 import { PosScreen } from "./src/screens/PosScreen";
+import { InventoryScreen } from "./src/screens/InventoryScreen";
 import { styles } from "./src/theme";
 
-type Tab = "dashboard" | "products" | "stock" | "pos";
+type Tab = "dashboard" | "products" | "stock" | "inventory" | "pos";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "dashboard", label: "Home" },
   { id: "products", label: "Products" },
   { id: "stock", label: "Stock" },
+  { id: "inventory", label: "Inventur" },
   { id: "pos", label: "POS" },
 ];
 
@@ -54,6 +56,7 @@ function MainApp() {
         {tab === "dashboard" ? <DashboardScreen /> : null}
         {tab === "products" ? <ProductsScreen active={tab === "products"} /> : null}
         {tab === "stock" ? <StockScreen active={tab === "stock"} /> : null}
+        {tab === "inventory" ? <InventoryScreen active={tab === "inventory"} /> : null}
         {tab === "pos" ? <PosScreen active={tab === "pos"} /> : null}
       </View>
 

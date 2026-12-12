@@ -1,6 +1,7 @@
 "use client";
 
-import { Link } from "@/i18n/navigation";
+import { ChevronRight } from "lucide-react";
+import { HotelLink } from "./hotel-link";
 
 export type Crumb = {
   label: string;
@@ -14,12 +15,18 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
       {items.map((item, i) => {
         const last = i === items.length - 1;
         return (
-          <span key={`${item.label}-${i}`} className="inline-flex items-center gap-1">
-            {i > 0 ? <span className="breadcrumb-sep">/</span> : null}
+          <span key={`${item.label}-${i}`} className="inline-flex min-w-0 items-center gap-1.5">
+            {i > 0 ? (
+              <span className="breadcrumb-sep" aria-hidden="true">
+                <ChevronRight className="h-3 w-3" />
+              </span>
+            ) : null}
             {item.href && !last ? (
-              <Link href={item.href}>{item.label}</Link>
+              <HotelLink href={item.href}>{item.label}</HotelLink>
             ) : (
-              <span className="breadcrumb-current">{item.label}</span>
+              <span className="breadcrumb-current truncate" aria-current={last ? "page" : undefined}>
+                {item.label}
+              </span>
             )}
           </span>
         );
