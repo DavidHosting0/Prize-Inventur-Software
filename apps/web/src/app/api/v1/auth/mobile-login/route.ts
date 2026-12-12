@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getUserPermissions } from "@/lib/rbac";
@@ -8,6 +7,7 @@ import {
   toPublicUser,
 } from "@/lib/mobile-auth";
 import { jsonError } from "@/lib/api";
+import { checkPasswordWithLockout } from "@/lib/login-guard";
 import type { SessionUser } from "@/lib/rbac";
 import type { AccountType } from "@prize/types";
 
@@ -43,8 +43,11 @@ export async function POST(req: Request) {
       return jsonError("Invalid email or password", 401, "INVALID_CREDENTIALS");
     }
 
-    const ok = await bcrypt.compare(password, user.passwordHash);
-    if (!ok) {
+    const check = await checkPasswordWithLockout(user, password);
+    if (check === "locked") {
+      return jsonError("Account locked for a while after too many wrong passwords", 423, "ACCOUNT_LOCKED");
+    }
+    if (check !== "ok") {
       return jsonError("Invalid email or password", 401, "INVALID_CREDENTIALS");
     }
 

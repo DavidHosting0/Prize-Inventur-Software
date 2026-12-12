@@ -58,7 +58,9 @@
     "rememberUsername": "Benutzername merken",
     "contactAdmin": "Admin für Zugang kontaktieren",
     "installApp": "App auf dem Handy installieren",
-    "signingIn": "Anmeldung…"
+    "signingIn": "Anmeldung…",
+    "accountLocked": "Zu viele falsche Passwörter. Das Konto ist für 15 Minuten gesperrt.",
+    "contactAdminHint": "Bitte an die Hotelleitung oder die Gruppen-Administration wenden."
   },
   "nav": {
     "sections": {

@@ -1,7 +1,7 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
 import { prisma } from "./db";
+import { checkPasswordWithLockout } from "./login-guard";
 import { getUserPermissions } from "./rbac";
 import type { AccountType, Permission } from "@prize/types";
 import type { Session } from "next-auth";
@@ -57,6 +57,11 @@ type AppJwt = {
   hotelName?: string;
 };
 
+/** Too many wrong passwords: the form says so instead of "wrong password". */
+class AccountLocked extends CredentialsSignin {
+  code = "locked";
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   session: { strategy: "jwt" },
@@ -86,8 +91,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
 
         if (!user || !user.isActive) return null;
-        const ok = await bcrypt.compare(password, user.passwordHash);
-        if (!ok) return null;
+        const check = await checkPasswordWithLockout(user, password);
+        if (check === "locked") throw new AccountLocked();
+        if (check !== "ok") return null;
 
         const permissions = await getUserPermissions(user.id);
         const accountType = user.accountType as AccountType;

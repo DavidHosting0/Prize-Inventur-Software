@@ -58,7 +58,9 @@
     "rememberUsername": "Remember username",
     "contactAdmin": "Contact admin for access",
     "installApp": "Install app on your phone",
-    "signingIn": "Signing in…"
+    "signingIn": "Signing in…",
+    "accountLocked": "Too many wrong passwords. The account is locked for 15 minutes.",
+    "contactAdminHint": "Please ask the hotel management or the group administration."
   },
   "nav": {
     "sections": {
