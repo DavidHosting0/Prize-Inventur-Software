@@ -1463,30 +1463,6 @@
         "status": "Status"
       }
     },
-    "reorder": {
-      "title": "Nachbestellung",
-      "subtitle": "Artikel unter Mindestbestand mit Bestellvorschlag",
-      "hintUrgent": "Lieferzeit ≤ 2 Tage",
-      "kpis": {
-        "belowMin": "Unter Mindestbestand",
-        "orderValue": "Vorschlagswert",
-        "urgent": "Dringend",
-        "coverageDays": "Reichweite Ø"
-      },
-      "tables": {
-        "suggestions": "Bestellvorschläge"
-      },
-      "columns": {
-        "product": "Artikel",
-        "sku": "SKU",
-        "stock": "Bestand",
-        "min": "Min.",
-        "suggested": "Vorschlag",
-        "supplier": "Lieferant",
-        "leadTime": "Lieferzeit",
-        "status": "Status"
-      }
-    },
     "outlets": {
       "title": "Kostenstellen",
       "subtitle": "Lagerwert und Sollbestand je Outlet",
@@ -1556,75 +1532,6 @@
         "eggs": "Eier",
         "nuts": "Nüsse",
         "fish": "Fisch"
-      }
-    },
-    "food-cost": {
-      "title": "Food Cost",
-      "subtitle": "Theoretischer vs. tatsächlicher Wareneinsatz je Outlet",
-      "hintTarget": "Ziel 28 %",
-      "hintVariance": "Gegen Theorie",
-      "kpis": {
-        "overall": "Food Cost gesamt",
-        "theoretical": "Theoretisch",
-        "variance": "Differenz",
-        "revenue7d": "Umsatz 7 Tage"
-      },
-      "tables": {
-        "byOutlet": "Nach Outlet"
-      },
-      "columns": {
-        "outlet": "Outlet",
-        "revenue": "Umsatz",
-        "theoretical": "Theorie",
-        "actual": "Ist",
-        "foodCost": "Wareneinsatz",
-        "variance": "Diff.",
-        "status": "Status"
-      }
-    },
-    "variances": {
-      "title": "Inventurdifferenzen",
-      "subtitle": "Buchbestand vs. letzte Zählung, 15.09.2026",
-      "kpis": {
-        "lastCount": "Letzte Inventur",
-        "shortage": "Fehlmenge",
-        "overage": "Mehrbestand",
-        "net": "Saldo"
-      },
-      "tables": {
-        "lines": "Differenzpositionen"
-      },
-      "columns": {
-        "product": "Artikel",
-        "sku": "SKU",
-        "book": "Buch",
-        "counted": "gezählt",
-        "diff": "Diff.",
-        "value": "Wert",
-        "reason": "Ursache"
-      }
-    },
-    "valuation": {
-      "title": "Lagerbewertung",
-      "subtitle": "Bestandswert nach Warengruppe, FIFO vs. Durchschnitt",
-      "hintFifo": "FIFO über Durchschnitt",
-      "kpis": {
-        "stockValue": "Lagerwert",
-        "fifoDelta": "FIFO-Delta",
-        "categories": "Warengruppen",
-        "slowMovers": "Ladenhüter"
-      },
-      "tables": {
-        "byCategory": "Nach Warengruppe"
-      },
-      "columns": {
-        "category": "Warengruppe",
-        "skus": "SKUs",
-        "qty": "Menge",
-        "avgValue": "Durchschnitt",
-        "fifoValue": "FIFO",
-        "share": "Anteil",
-        "abc": "ABC"
       }
     },
     "group-revenue": {

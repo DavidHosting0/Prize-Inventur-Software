@@ -17,9 +17,6 @@ import {
   MonitorCog,
   CalendarClock,
   PackagePlus,
-  Building2,
-  UtensilsCrossed,
-  ShieldCheck,
   Percent,
   GitCompare,
   Scale,
@@ -94,7 +91,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         alt: "5",
       },
       { href: "/lots", labelKey: "lots", icon: CalendarClock, go: "l", demo: true },
-      { href: "/reorder", labelKey: "reorder", icon: PackagePlus, go: "q", demo: true },
+      { href: "/reorder", labelKey: "reorder", icon: PackagePlus, go: "q" },
     ],
   },
   {
@@ -113,8 +110,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/breakfast", labelKey: "breakfast", icon: Coffee, go: "b" },
       { href: "/minibar", labelKey: "minibar", icon: BedDouble, go: "m" },
       { href: "/food-waste", labelKey: "foodWaste", icon: Trash2, go: "f" },
-      { href: "/banquet", labelKey: "banquet", icon: UtensilsCrossed, go: "j", demo: true },
-      { href: "/haccp", labelKey: "haccp", icon: ShieldCheck, go: "h", demo: true },
+      // Banquet, HACCP and the outlet demo stay out of the menu until they
+      // are planned: they only show sample data.
     ],
   },
   {
@@ -155,7 +152,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         icon: BookOpen,
         go: "c",
       },
-      { href: "/outlets", labelKey: "outlets", icon: Building2, go: "t", demo: true },
       {
         href: "/pos-config",
         labelKey: "posConfig",
@@ -176,9 +172,9 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         go: "e",
         alt: "8",
       },
-      { href: "/food-cost", labelKey: "foodCost", icon: Percent, go: "y", demo: true },
-      { href: "/variances", labelKey: "variances", icon: GitCompare, go: "v", demo: true },
-      { href: "/valuation", labelKey: "valuation", icon: Scale, go: "x", demo: true },
+      { href: "/food-cost", labelKey: "foodCost", icon: Percent, go: "y" },
+      { href: "/variances", labelKey: "variances", icon: GitCompare, go: "v" },
+      { href: "/valuation", labelKey: "valuation", icon: Scale, go: "x" },
     ],
   },
   {
