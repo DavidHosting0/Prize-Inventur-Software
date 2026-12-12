@@ -1074,7 +1074,11 @@
       "categories": "Warengruppen",
       "categoriesHint": "Gilt, wenn die Kasse keine eigene Kostenstelle hat, und für Schwund ohne eigene Auswahl.",
       "byCategory": "Nach Warengruppe",
-      "unassigned": "Nicht zugeordnet"
+      "unassigned": "Nicht zugeordnet",
+      "target": "Soll",
+      "targetHint": "Soll-Wareneinsatz in % vom Nettoumsatz (Food-Cost-Ziel). Leer lassen, wenn es keins gibt.",
+      "targetAria": "Soll-Wareneinsatz für {name} in Prozent",
+      "targetInvalid": "Der Sollwert muss zwischen 0 und 100 % liegen."
     },
     "cardBrands": "Kartenmarken für „Karte offline“",
     "cardBrandsHint": "Diese Marken stehen an der Kasse zur Wahl, wenn eine Karte am separaten Kartengerät bezahlt wird. Die ersten neun lassen sich auch mit den Tasten 1–9 wählen.",
@@ -2032,5 +2036,33 @@
       "OVER_MAX": "Mehr als dreimal der Maximalbestand ({detail}).",
       "NO_PRICE": "Kein Einkaufspreis: Der Bestand zählt mit 0 im Lagerwert."
     }
+  },
+  "foodCostPage": {
+    "title": "Food Cost",
+    "subtitle": "Wareneinsatz im Verhältnis zum Nettoumsatz, pro Kostenstelle",
+    "prevMonth": "Vormonat",
+    "nextMonth": "Nächster Monat",
+    "kpiRevenue": "Nettoumsatz",
+    "kpiRevenueHint": "Kasse und Minibar, ohne MWST",
+    "kpiCost": "Wareneinsatz",
+    "kpiCostHint": "Verkauf, Minibar, Schwund, Entnahmen",
+    "kpiShare": "Food Cost",
+    "targetHint": "Soll {pct}",
+    "noTarget": "Kein Sollwert hinterlegt",
+    "kpiActual": "Inkl. Inventurdifferenzen",
+    "kpiActualHint": "{value} Differenzen und Korrekturen im Monat",
+    "trendTitle": "Die letzten sechs Monate",
+    "byCostCenter": "Nach Kostenstelle",
+    "editTargets": "Sollwerte bearbeiten",
+    "colShare": "Ist",
+    "colTarget": "Soll",
+    "noRevenue": "kein Umsatz",
+    "total": "Gesamt",
+    "byCategory": "Wareneinsatz nach Warengruppe",
+    "colOfCost": "Anteil",
+    "topTitle": "Teuerste verkaufte Artikel",
+    "colQty": "Menge",
+    "empty": "Keine Buchungen in diesem Monat.",
+    "footnote": "Wareneinsatz zum gleitenden Durchschnittspreis zum Zeitpunkt der Buchung. Rezepte zählen mit ihren Zutaten. Umsatz und Verbrauch landen auf der Kostenstelle der Kasse, sonst auf der der Warengruppe. Inventurdifferenzen sind keiner Kostenstelle zugeordnet."
   }
 }

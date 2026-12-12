@@ -1074,7 +1074,11 @@
       "categories": "Article groups",
       "categoriesHint": "Used when the till has no cost center of its own, and for waste without a choice.",
       "byCategory": "By article group",
-      "unassigned": "Not assigned"
+      "unassigned": "Not assigned",
+      "target": "Target",
+      "targetHint": "Target cost of goods in % of net revenue (food cost target). Leave empty if there is none.",
+      "targetAria": "Target cost of goods for {name} in percent",
+      "targetInvalid": "The target must be between 0 and 100 %."
     },
     "cardBrands": "Card brands for “Card offline”",
     "cardBrandsHint": "These brands are offered at the till when a card is paid on the separate card device. The first nine can also be picked with the keys 1–9.",
@@ -2032,5 +2036,33 @@
       "OVER_MAX": "More than three times the max. stock ({detail}).",
       "NO_PRICE": "No purchase price: the stock counts as 0 in the stock value."
     }
+  },
+  "foodCostPage": {
+    "title": "Food cost",
+    "subtitle": "Cost of goods against net revenue, per cost center",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "kpiRevenue": "Net revenue",
+    "kpiRevenueHint": "Till and minibar, without VAT",
+    "kpiCost": "Cost of goods",
+    "kpiCostHint": "Sales, minibar, waste, withdrawals",
+    "kpiShare": "Food cost",
+    "targetHint": "Target {pct}",
+    "noTarget": "No target set",
+    "kpiActual": "Incl. count differences",
+    "kpiActualHint": "{value} differences and corrections in the month",
+    "trendTitle": "The last six months",
+    "byCostCenter": "By cost center",
+    "editTargets": "Edit targets",
+    "colShare": "Actual",
+    "colTarget": "Target",
+    "noRevenue": "no revenue",
+    "total": "Total",
+    "byCategory": "Cost of goods by group",
+    "colOfCost": "Share",
+    "topTitle": "Most expensive articles sold",
+    "colQty": "Quantity",
+    "empty": "No movements in this month.",
+    "footnote": "Cost of goods at the moving average price when booked. Recipes count with their ingredients. Revenue and consumption go to the till's cost center, else to the group's. Count differences have no cost center."
   }
 }

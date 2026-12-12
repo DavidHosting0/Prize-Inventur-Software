@@ -7,7 +7,15 @@ import { Plus, Wallet } from "lucide-react";
 import { Badge, Button, Card, CardBody, CardHeader, Input, Select } from "@prize/ui";
 import { InlineAlert } from "@/components/inline-alert";
 
-type Center = { id: string; code: string; name: string; sortOrder: number; isActive: boolean };
+type Center = {
+  id: string;
+  code: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  /** Decimal from the API (string) or null. */
+  targetCostPercent: string | number | null;
+};
 type Assignable = { id: string; name: string; costCenterId: string | null };
 type Settings = { items: Center[]; registers: Assignable[]; categories: Assignable[] };
 
@@ -60,10 +68,11 @@ export function CostCentersCard() {
     onError,
   });
   const update = useMutation({
-    mutationFn: (c: { id: string; name?: string; isActive?: boolean }) =>
+    mutationFn: (c: { id: string; name?: string; isActive?: boolean; targetCostPercent?: number | null }) =>
       send(`/api/v1/cost-centers/${c.id}`, "PATCH", {
         ...(c.name !== undefined ? { name: c.name } : {}),
         ...(c.isActive !== undefined ? { isActive: c.isActive } : {}),
+        ...(c.targetCostPercent !== undefined ? { targetCostPercent: c.targetCostPercent } : {}),
       }),
     onSuccess: done,
     onError,
@@ -110,6 +119,7 @@ export function CostCentersCard() {
         <div>
           <div>{t("title")}</div>
           <p className="mt-1 text-xs font-normal text-[var(--text-muted)]">{t("hint")}</p>
+          <p className="mt-1 text-xs font-normal text-[var(--text-muted)]">{t("targetHint")}</p>
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
@@ -127,6 +137,30 @@ export function CostCentersCard() {
                   if (name && name !== c.name) update.mutate({ id: c.id, name });
                 }}
               />
+              <div className="relative w-24 shrink-0">
+                <Input
+                  key={`${c.id}-${c.targetCostPercent ?? ""}`}
+                  className="pr-7 text-right tabular-nums"
+                  inputMode="decimal"
+                  placeholder={t("target")}
+                  title={t("targetHint")}
+                  aria-label={t("targetAria", { name: c.name })}
+                  defaultValue={c.targetCostPercent == null ? "" : String(Number(c.targetCostPercent))}
+                  onBlur={(e) => {
+                    const raw = e.target.value.trim().replace(",", ".");
+                    const next = raw === "" ? null : Number(raw);
+                    if (next !== null && (!Number.isFinite(next) || next < 0 || next > 100)) {
+                      setError(t("targetInvalid"));
+                      return;
+                    }
+                    const prev = c.targetCostPercent == null ? null : Number(c.targetCostPercent);
+                    if (next !== prev) update.mutate({ id: c.id, targetCostPercent: next });
+                  }}
+                />
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--text-dim)]">
+                  %
+                </span>
+              </div>
               {c.isActive ? null : <Badge>{t("inactive")}</Badge>}
               <button
                 type="button"

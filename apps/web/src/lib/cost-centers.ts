@@ -27,7 +27,7 @@ export async function listCostCenters(hotelId: string, includeInactive = false) 
   return prisma.costCenter.findMany({
     where: { hotelId, ...(includeInactive ? {} : { isActive: true }) },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { id: true, code: true, name: true, sortOrder: true, isActive: true },
+    select: { id: true, code: true, name: true, sortOrder: true, isActive: true, targetCostPercent: true },
   });
 }
 
@@ -117,7 +117,7 @@ export async function createCostCenter(
 export async function updateCostCenter(
   user: SessionUser,
   id: string,
-  input: { name?: string; sortOrder?: number; isActive?: boolean }
+  input: { name?: string; sortOrder?: number; isActive?: boolean; targetCostPercent?: number | null }
 ) {
   assertSessionHotelId(user);
   const center = await prisma.costCenter.findFirst({ where: { id, hotelId: user.hotelId } });
@@ -132,6 +132,7 @@ export async function updateCostCenter(
       ...(name ? { name } : {}),
       ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      ...(input.targetCostPercent !== undefined ? { targetCostPercent: input.targetCostPercent } : {}),
     },
   });
   await writeAuditLog({
@@ -142,7 +143,12 @@ export async function updateCostCenter(
     action: "cost_center.update",
     entity: "CostCenter",
     entityId: center.id,
-    oldValue: { name: center.name, sortOrder: center.sortOrder, isActive: center.isActive },
+    oldValue: {
+      name: center.name,
+      sortOrder: center.sortOrder,
+      isActive: center.isActive,
+      targetCostPercent: center.targetCostPercent == null ? null : Number(center.targetCostPercent),
+    },
     newValue: input,
   });
   return updated;
