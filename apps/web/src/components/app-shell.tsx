@@ -44,6 +44,29 @@ const LazyShortcutsHelp = dynamic(
   { ssr: false }
 );
 
+/**
+ * The only part of the shell that follows the page meta. The page sets the
+ * meta after every render; if the layout around the page followed it too, a
+ * page opened from the sidebar would render again, set the meta again, and
+ * loop until React gives up.
+ */
+function PageMetaHeader() {
+  const th = useTranslations("header");
+  const { data: session } = useSession();
+  const { meta } = usePageMetaState();
+  if (!meta.title) return null;
+  return (
+    <PageHeader
+      title={meta.title}
+      subtitle={meta.subtitle}
+      breadcrumbs={meta.breadcrumbs}
+      actions={meta.actions}
+      titleAddon={meta.titleAddon}
+      context={session?.user?.hotelName?.trim() || th("brandFallback")}
+    />
+  );
+}
+
 function AppShellLayout({
   children,
   searchOpen,
@@ -56,9 +79,7 @@ function AppShellLayout({
   const pathname = usePathname();
   const locale = useLocale();
   const router = useRouter();
-  const th = useTranslations("header");
   const { data: session } = useSession();
-  const { meta } = usePageMetaState();
   const { sectionHref, navigateSection, warmSection, isClientSection } =
     useHotelSection();
   const flat = useMemo(() => flattenNavItems(), []);
@@ -123,16 +144,7 @@ function AppShellLayout({
         mainProps={{ "data-nav": activeIndex }}
         after={<PwaInstallBanner />}
       >
-        {meta.title ? (
-          <PageHeader
-            title={meta.title}
-            subtitle={meta.subtitle}
-            breadcrumbs={meta.breadcrumbs}
-            actions={meta.actions}
-            titleAddon={meta.titleAddon}
-            context={session?.user?.hotelName?.trim() || th("brandFallback")}
-          />
-        ) : null}
+        <PageMetaHeader />
         <HotelSectionOutlet>{children}</HotelSectionOutlet>
       </ChromeFrame>
 
