@@ -10,6 +10,9 @@ import { createSaleSchema, paySaleSchema } from "@prize/validators";
 import { cancelSale, createPendingSale, paySale, refundSale } from "@/lib/sales";
 import { prisma } from "@/lib/db";
 
+const SALE_STATUSES = ["PENDING", "PAID", "CANCELLED", "REFUNDED", "FAILED"] as const;
+type SaleStatus = (typeof SALE_STATUSES)[number];
+
 export async function GET(req: Request) {
   try {
     const user = await getSessionUser();
@@ -18,16 +21,25 @@ export async function GET(req: Request) {
     const { hotelId } = await requireHotelContext(user);
 
     const { searchParams } = new URL(req.url);
-    const status = searchParams.get("status");
+    // One status or several, comma separated: ?status=PAID,REFUNDED
+    const statuses = (searchParams.get("status") ?? "")
+      .split(",")
+      .map((s) => s.trim().toUpperCase())
+      .filter((s): s is SaleStatus => (SALE_STATUSES as readonly string[]).includes(s));
+    const limit = Math.min(100, Math.max(1, Number(searchParams.get("limit")) || 50));
 
     const items = await prisma.sale.findMany({
       where: {
         hotelId: hotelId,
-        ...(status ? { status: status as "PENDING" | "PAID" | "CANCELLED" | "REFUNDED" | "FAILED" } : {}),
+        ...(statuses.length ? { status: { in: statuses } } : {}),
       },
-      include: { items: true, payments: true, cashier: true },
+      include: {
+        items: true,
+        payments: true,
+        cashier: { select: { id: true, name: true } },
+      },
       orderBy: { createdAt: "desc" },
-      take: 50,
+      take: limit,
     });
 
     return NextResponse.json({ items });

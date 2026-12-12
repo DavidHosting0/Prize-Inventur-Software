@@ -7,9 +7,10 @@ import {
 } from "@/lib/api";
 import { requireHotelContext } from "@/lib/tenant";
 import { prisma } from "@/lib/db";
-import { parseComplimentaryReasons } from "@/lib/pos-bootstrap";
+import { parseCardBrands, parseComplimentaryReasons } from "@/lib/pos-bootstrap";
 import { parseInventorySettings } from "@/lib/inventory-settings";
 import {
+  DEFAULT_CARD_BRANDS,
   DEFAULT_COMPLIMENTARY_REASONS,
   DEFAULT_INVENTORY_SETTINGS,
 } from "@prize/types";
@@ -65,6 +66,8 @@ export async function GET() {
       complimentaryReasons,
       complimentaryReasonsIsDefault: !hasCustomReasons,
       defaultComplimentaryReasons: [...DEFAULT_COMPLIMENTARY_REASONS],
+      cardBrands: parseCardBrands(hotel.posSettings),
+      defaultCardBrands: [...DEFAULT_CARD_BRANDS],
       inventorySettings: parseInventorySettings(hotel.inventorySettings),
       defaultInventorySettings: DEFAULT_INVENTORY_SETTINGS,
     });
@@ -113,6 +116,7 @@ const patchSchema = z.object({
     .array(z.string().trim().min(1).max(120))
     .max(40)
     .optional(),
+  cardBrands: z.array(z.string().trim().min(1).max(40)).min(1).max(20).optional(),
   inventorySettings: inventorySettingsSchema.optional(),
 });
 
@@ -126,12 +130,12 @@ export async function PATCH(req: Request) {
     const parsed = patchSchema.safeParse(await req.json());
     if (!parsed.success) return jsonError("Validation failed", 400);
 
-    const { complimentaryReasons, inventorySettings, ...hotelFields } =
+    const { complimentaryReasons, cardBrands, inventorySettings, ...hotelFields } =
       parsed.data;
 
     const data: Prisma.HotelUpdateInput = { ...hotelFields };
 
-    if (complimentaryReasons !== undefined) {
+    if (complimentaryReasons !== undefined || cardBrands !== undefined) {
       const current = await prisma.hotel.findUniqueOrThrow({
         where: { id: hotelId },
         select: { posSettings: true },
@@ -142,13 +146,16 @@ export async function PATCH(req: Request) {
         !Array.isArray(current.posSettings)
           ? (current.posSettings as Record<string, unknown>)
           : {};
-      const cleaned = complimentaryReasons
-        .map((r) => r.trim())
-        .filter((r) => r.length > 0);
-      data.posSettings = {
-        ...prev,
-        complimentaryReasons: cleaned,
-      } as Prisma.InputJsonValue;
+      const next: Record<string, unknown> = { ...prev };
+      if (complimentaryReasons !== undefined) {
+        next.complimentaryReasons = complimentaryReasons
+          .map((r) => r.trim())
+          .filter((r) => r.length > 0);
+      }
+      if (cardBrands !== undefined) {
+        next.cardBrands = parseCardBrands({ cardBrands });
+      }
+      data.posSettings = next as Prisma.InputJsonValue;
     }
 
     if (inventorySettings !== undefined) {
@@ -180,6 +187,7 @@ export async function PATCH(req: Request) {
       complimentaryReasons:
         complimentaryReasons ??
         parseComplimentaryReasons(hotel.posSettings),
+      cardBrands: parseCardBrands(hotel.posSettings),
       inventorySettings: parseInventorySettings(hotel.inventorySettings),
     });
   } catch (e) {

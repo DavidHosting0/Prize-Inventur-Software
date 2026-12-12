@@ -48,7 +48,7 @@ export async function GET(req: Request) {
             total: true,
             paidAt: true,
             status: true,
-            payments: { select: { method: true, amount: true } },
+            payments: { select: { method: true, amount: true, cardBrand: true } },
           },
           orderBy: { paidAt: "desc" },
           take: format === "csv" ? 5000 : 50,
@@ -114,10 +114,11 @@ export async function GET(req: Request) {
 
     if (format === "csv") {
       const lines = [
-        "transactionNo,paidAt,paymentMethod,total",
+        "transactionNo,paidAt,paymentMethod,total,cardBrand",
         ...sales.map((s) => {
           const method = s.payments[0]?.method ?? "";
-          return `${s.transactionNo},${s.paidAt?.toISOString() ?? ""},${method},${s.total}`;
+          const brand = (s.payments[0]?.cardBrand ?? "").replace(/[",\n]/g, " ");
+          return `${s.transactionNo},${s.paidAt?.toISOString() ?? ""},${method},${s.total},${brand}`;
         }),
       ];
       return new NextResponse(lines.join("\n"), {

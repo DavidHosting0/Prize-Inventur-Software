@@ -448,6 +448,10 @@ export async function paySale(
         amount: sale.total.eq(0) ? d(0) : payAmount,
         currency: sale.currency,
         reference,
+        cardBrand:
+          input.method === "CARD_OFFLINE" || input.method === "CARD"
+            ? input.cardBrand?.trim() || null
+            : null,
         status: "COMPLETED",
       },
     });
@@ -484,7 +488,7 @@ export async function paySale(
       include: {
         items: { include: { product: true, posArticle: true } },
         payments: true,
-        cashier: true,
+        cashier: { select: { id: true, name: true } },
         warehouse: true,
       },
     });

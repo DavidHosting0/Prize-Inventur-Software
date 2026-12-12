@@ -25,8 +25,12 @@ export async function GET(
       include: {
         items: { include: { product: true } },
         payments: true,
-        cashier: true,
+        cashier: { select: { id: true, name: true } },
         warehouse: true,
+        refunds: {
+          orderBy: { createdAt: "desc" },
+          include: { user: { select: { id: true, name: true } } },
+        },
       },
     });
     if (!sale) return jsonError("Not found", 404);

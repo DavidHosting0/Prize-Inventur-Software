@@ -17,7 +17,7 @@ export async function GET() {
 
     const items = await prisma.auditLog.findMany({
       where: { hotelId: hotelId },
-      include: { user: true },
+      include: { user: { select: { id: true, name: true, email: true } } },
       orderBy: { createdAt: "desc" },
       take: 100,
     });

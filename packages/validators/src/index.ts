@@ -110,12 +110,20 @@ export const createSaleSchema = z.object({
   notes: z.string().max(500).optional().nullable(),
 });
 
-export const paySaleSchema = z.object({
-  method: z.enum(PAYMENT_METHODS),
-  amount: z.coerce.number().nonnegative().optional(),
-  reference: z.string().max(120).optional().nullable(),
-  notes: z.string().max(500).optional().nullable(),
-});
+export const paySaleSchema = z
+  .object({
+    method: z.enum(PAYMENT_METHODS),
+    amount: z.coerce.number().nonnegative().optional(),
+    reference: z.string().max(120).optional().nullable(),
+    notes: z.string().max(500).optional().nullable(),
+    /** Visa, Mastercard … required for an offline card payment. */
+    cardBrand: z.string().trim().max(40).optional().nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.method === "CARD_OFFLINE" && !v.cardBrand?.trim()) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cardBrand"], message: "CARD_BRAND_REQUIRED" });
+    }
+  });
 
 export const inventoryCountCreateSchema = z.object({
   name: z.string().min(1).max(200),

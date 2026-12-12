@@ -125,7 +125,10 @@ export type Unit = (typeof UNITS)[number];
 
 export const PAYMENT_METHODS = [
   "CASH",
+  /** Card on the connected payment terminal (the till will start it itself). */
   "CARD",
+  /** Card taken on a separate, unconnected device; the cashier picks the card brand. */
+  "CARD_OFFLINE",
   "TWINT",
   "OFFLINE",
   "OTHER",
@@ -168,9 +171,22 @@ export const DEFAULT_COMPLIMENTARY_REASONS = [
   "Management",
 ] as const;
 
+/** Card brands offered for offline card payments (hotels can change the list). */
+export const DEFAULT_CARD_BRANDS = [
+  "Mastercard",
+  "Visa",
+  "American Express",
+  "Maestro",
+  "PostFinance Card",
+  "Diners Club",
+  "JCB",
+  "UnionPay",
+] as const;
+
 export type PosSettingsJson = {
   vouchers?: VoucherPreset[];
   complimentaryReasons?: string[];
+  cardBrands?: string[];
 };
 
 /** Hotel-level inventory count workflow preferences. */
