@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import { writeAuditLog } from "./audit";
 import type { SessionUser } from "./rbac";
 import { assertSessionHotelId } from "./tenant";
+import { loadReorderPlan } from "./reorder";
 
 export async function createPurchaseOrder(
   user: SessionUser,
@@ -80,45 +81,25 @@ export async function submitPurchaseOrder(user: SessionUser, id: string) {
   return updated;
 }
 
-/** Suggest order qty from min/optimal stock vs central Lager levels. */
+/**
+ * Flat list of order suggestions in purchase units (bottles for liquids),
+ * from the same plan as the reorder page.
+ */
 export async function getOrderSuggestions(user: SessionUser) {
   assertSessionHotelId(user);
-  const stocks = await prisma.stockLevel.findMany({
-    where: { warehouse: { hotelId: user.hotelId, isActive: true } },
-    include: { product: true },
-  });
-
-  // One stock row per product on central Lager; aggregate defensively if legacy rows remain
-  const byProduct = new Map<
-    string,
-    { product: (typeof stocks)[0]["product"]; qty: number }
-  >();
-  for (const s of stocks) {
-    const cur = byProduct.get(s.productId);
-    const qty = Number(s.quantity);
-    if (!cur) byProduct.set(s.productId, { product: s.product, qty });
-    else cur.qty += qty;
-  }
-
-  const suggestions = [];
-  for (const { product, qty } of byProduct.values()) {
-    const min = Number(product.minStock);
-    const optimal = Number(product.optimalStock);
-    if (qty >= min) continue;
-    const recommend = Math.max(optimal - qty, min - qty, 0);
-    if (recommend <= 0) continue;
-    suggestions.push({
-      productId: product.id,
-      name: product.name,
-      sku: product.sku,
-      currentStock: qty,
-      minStock: min,
-      optimalStock: optimal,
-      suggestedQty: Math.ceil(recommend),
-      purchasePrice: Number(product.purchasePrice),
-      supplierId: product.supplierId,
-    });
-  }
-
-  return suggestions.sort((a, b) => a.currentStock / a.minStock - b.currentStock / b.minStock);
+  const plan = await loadReorderPlan(user.hotelId);
+  return plan.groups.flatMap((g) =>
+    g.lines.map((l) => ({
+      productId: l.productId,
+      name: l.name,
+      sku: l.sku,
+      unit: l.unit,
+      currentStock: l.stock,
+      minStock: l.minStock,
+      optimalStock: l.optimalStock,
+      suggestedQty: l.suggestedQty,
+      purchasePrice: l.unitPrice,
+      supplierId: g.supplierId,
+    }))
+  );
 }

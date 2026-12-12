@@ -856,7 +856,7 @@
     "subtitle": "Purchasing and order suggestions",
     "suggestions": "Order suggestions",
     "orders": "Orders",
-    "createFromSuggestions": "Create PO from suggestions",
+    "createFromSuggestions": "Open reorder",
     "noSuggestions": "No suggestions — stock levels OK",
     "stock": "Stock",
     "submit": "Submit order"
@@ -2064,5 +2064,44 @@
     "colQty": "Quantity",
     "empty": "No movements in this month.",
     "footnote": "Cost of goods at the moving average price when booked. Recipes count with their ingredients. Revenue and consumption go to the till's cost center, else to the group's. Count differences have no cost center."
+  },
+  "reorderPage": {
+    "title": "Reorder",
+    "subtitle": "Suggestions from stock, use, delivery time and open orders",
+    "toOrders": "To the orders",
+    "kpiLines": "Articles to order",
+    "kpiLinesHint": "of {n} watched articles",
+    "kpiOut": "Out of stock",
+    "kpiOutHint": "Stock 0 or below",
+    "kpiBelowMin": "Below min. stock",
+    "kpiBelowMinHint": "Stock under the minimum",
+    "kpiValue": "Order value",
+    "kpiValueHint": "with {n, plural, one {# supplier} other {# suppliers}}",
+    "allGood": "All covered. None of the {n} watched articles needs ordering.",
+    "noSupplier": "No supplier",
+    "noSupplierHint": "These articles have no supplier. Set one on the article to order.",
+    "supplierMeta": "Delivery {days, plural, one {# day} other {# days}} · {n, plural, one {# article} other {# articles}}",
+    "minOrder": "Min. order {value}",
+    "belowMinOrder": "The order value is under the minimum order of {value}.",
+    "createDraft": "Create draft order",
+    "created": "Draft order for {supplier} with {n, plural, one {# article} other {# articles}} created. You find it under Orders.",
+    "nothingToOrder": "No quantity to order.",
+    "colStatus": "Status",
+    "colStock": "Stock",
+    "colMin": "Min.",
+    "colOrdered": "Ordered",
+    "colDailyUse": "Avg. per day",
+    "colCover": "Lasts",
+    "colOrder": "Order",
+    "colValue": "Value",
+    "days": "{n} d",
+    "qtyAria": "Order quantity for {name}",
+    "inDraftHint": "{n} of it in a draft order",
+    "urgency": {
+      "OUT": "Out of stock",
+      "BELOW_MIN": "Below minimum",
+      "REORDER": "Reorder point reached"
+    },
+    "footnote": "Avg. per day from sales, minibar, waste and withdrawals of the last {days} days. Reorder point = min. stock + use during the delivery time. The order fills up to the optimal stock, or until the stock lasts {review} days beyond the delivery, at most up to the max. stock. Open orders and drafts already count. Drinks in bottles."
   }
 }

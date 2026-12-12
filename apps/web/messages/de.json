@@ -856,7 +856,7 @@
     "subtitle": "Einkauf und Bestellvorschlaege",
     "suggestions": "Bestellvorschlaege",
     "orders": "Bestellungen",
-    "createFromSuggestions": "PO aus Vorschlaegen",
+    "createFromSuggestions": "Zur Nachbestellung",
     "noSuggestions": "Keine Vorschlaege — Bestände ok",
     "stock": "Bestand",
     "submit": "Bestellen"
@@ -2064,5 +2064,44 @@
     "colQty": "Menge",
     "empty": "Keine Buchungen in diesem Monat.",
     "footnote": "Wareneinsatz zum gleitenden Durchschnittspreis zum Zeitpunkt der Buchung. Rezepte zählen mit ihren Zutaten. Umsatz und Verbrauch landen auf der Kostenstelle der Kasse, sonst auf der der Warengruppe. Inventurdifferenzen sind keiner Kostenstelle zugeordnet."
+  },
+  "reorderPage": {
+    "title": "Nachbestellung",
+    "subtitle": "Vorschläge aus Bestand, Verbrauch, Lieferzeit und offenen Bestellungen",
+    "toOrders": "Zu den Bestellungen",
+    "kpiLines": "Artikel zum Bestellen",
+    "kpiLinesHint": "von {n} überwachten Artikeln",
+    "kpiOut": "Ausverkauft",
+    "kpiOutHint": "Bestand 0 oder darunter",
+    "kpiBelowMin": "Unter Mindestbestand",
+    "kpiBelowMinHint": "Bestand unter dem Minimum",
+    "kpiValue": "Bestellwert",
+    "kpiValueHint": "bei {n, plural, one {# Lieferant} other {# Lieferanten}}",
+    "allGood": "Alles gedeckt. Keiner der {n} überwachten Artikel muss bestellt werden.",
+    "noSupplier": "Ohne Lieferant",
+    "noSupplierHint": "Diesen Artikeln ist kein Lieferant zugeordnet. Lieferant im Artikel hinterlegen, um zu bestellen.",
+    "supplierMeta": "Lieferzeit {days, plural, one {# Tag} other {# Tage}} · {n, plural, one {# Artikel} other {# Artikel}}",
+    "minOrder": "Mindestbestellwert {value}",
+    "belowMinOrder": "Der Bestellwert liegt unter dem Mindestbestellwert von {value}.",
+    "createDraft": "Bestellentwurf anlegen",
+    "created": "Bestellentwurf für {supplier} mit {n, plural, one {# Artikel} other {# Artikeln}} angelegt. Du findest ihn unter Bestellungen.",
+    "nothingToOrder": "Keine Menge zum Bestellen.",
+    "colStatus": "Status",
+    "colStock": "Bestand",
+    "colMin": "Min.",
+    "colOrdered": "Bestellt",
+    "colDailyUse": "Ø pro Tag",
+    "colCover": "Reicht noch",
+    "colOrder": "Bestellen",
+    "colValue": "Wert",
+    "days": "{n} T.",
+    "qtyAria": "Bestellmenge für {name}",
+    "inDraftHint": "davon {n} in einem Bestellentwurf",
+    "urgency": {
+      "OUT": "Ausverkauft",
+      "BELOW_MIN": "Unter Minimum",
+      "REORDER": "Bestellpunkt erreicht"
+    },
+    "footnote": "Ø pro Tag aus Verkäufen, Minibar, Schwund und Entnahmen der letzten {days} Tage. Bestellpunkt = Mindestbestand + Verbrauch während der Lieferzeit. Bestellt wird bis zum optimalen Bestand oder bis der Bestand {review} Tage über die Lieferung hinaus reicht, höchstens bis zum Maximalbestand. Offene Bestellungen und Entwürfe zählen schon mit. Getränke in Flaschen."
   }
 }
