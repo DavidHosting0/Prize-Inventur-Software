@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { ChevronRight, Clock3, History, PauseCircle, Trash2, X } from "lucide-react";
+import { ChevronRight, Clock3, PauseCircle, Trash2, X } from "lucide-react";
+import { PosRailButton } from "@/components/pos-terminal-shell";
 import { formatMoney, toNumber } from "@/lib/money";
 import { cartTotals, type CartDiscount, type CartLine } from "@/lib/pos-cart";
 import { methodLabel } from "./pos-pay-dialog";
@@ -101,7 +102,7 @@ function whenOf(iso: string, locale: string) {
   return d.toLocaleDateString(locale, { day: "2-digit", month: "2-digit" });
 }
 
-/** Header button with the parked orders of this till. */
+/** Rail button with the parked orders of this till; the list opens beside the rail. */
 export function ParkedMenu({
   orders,
   currency,
@@ -121,20 +122,16 @@ export function ParkedMenu({
 
   return (
     <div ref={ref} className="relative">
-      <button
-        type="button"
-        className="pos-head-btn"
-        data-active={open}
+      <PosRailButton
+        icon={<PauseCircle className="h-5 w-5" />}
+        label={t("railParked")}
+        badge={orders.length}
+        active={open}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title={t("parked")}
-      >
-        <PauseCircle className="h-4 w-4 shrink-0" />
-        <span className="mobile:hidden">{t("parked")}</span>
-        {orders.length > 0 ? <span className="pos-count">{orders.length}</span> : null}
-      </button>
+      />
       {open ? (
-        <div className="pos-popover right-0 w-[320px]">
+        <div className="pos-popover pos-popover-rail w-[320px]">
           <div className="px-3 pb-2 pt-2.5 text-[12px] font-semibold text-[var(--text-muted)]">
             {t("parkedTitle")}
           </div>
@@ -198,7 +195,7 @@ export function ParkButton({ disabled, onPark }: { disabled: boolean; onPark: (l
     <div ref={ref} className="relative">
       <button
         type="button"
-        className="pos-btn pos-btn-ghost h-9 px-2.5 text-[12.5px]"
+        className="pos-soft-btn"
         disabled={disabled}
         onClick={() => {
           setLabel("");
@@ -249,16 +246,6 @@ type SaleRow = {
   payments: { method: string; cardBrand?: string | null }[];
   cashier?: { name?: string | null } | null;
 };
-
-export function SalesButton({ onClick }: { onClick: () => void }) {
-  const t = useTranslations("pos");
-  return (
-    <button type="button" className="pos-head-btn" onClick={onClick} title={t("recentSales")}>
-      <History className="h-4 w-4 shrink-0" />
-      <span className="mobile:hidden">{t("recentSales")}</span>
-    </button>
-  );
-}
 
 export function SalesDrawer({
   open,

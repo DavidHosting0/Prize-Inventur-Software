@@ -7,6 +7,7 @@ import {
   recipeQtyToStockUnits,
 } from "@/lib/liquid-stock";
 import { getCentralWarehouse } from "@/lib/warehouse";
+import { startOfDayIn } from "@/lib/hotel-day";
 import {
   DEFAULT_CARD_BRANDS,
   DEFAULT_COMPLIMENTARY_REASONS,
@@ -38,6 +39,8 @@ export type PosProduct = {
    * Null when it cannot be worked out, e.g. a recipe without ingredients.
    */
   available: number | null;
+  /** Pieces sold today (paid sales since midnight in the hotel's time zone). */
+  soldToday: number;
 };
 
 export type PosCategory = {
@@ -216,9 +219,24 @@ export const loadPosBootstrap = cache(
       }),
       prisma.hotel.findFirst({
         where: { id: hotelId },
-        select: { posSettings: true },
+        select: { posSettings: true, timezone: true },
       }),
     ]);
+
+    // "Popular today": pieces per article from today's paid sales.
+    const sold = await prisma.saleItem.groupBy({
+      by: ["posArticleId"],
+      where: {
+        posArticleId: { not: null },
+        sale: {
+          hotelId,
+          status: "PAID",
+          paidAt: { gte: startOfDayIn(hotel?.timezone ?? "Europe/Zurich") },
+        },
+      },
+      _sum: { quantity: true },
+    });
+    const soldById = new Map(sold.map((r) => [r.posArticleId, Number(r._sum.quantity ?? 0)]));
 
     const resolvedWarehouses =
       warehouses.length > 0
@@ -263,6 +281,7 @@ export const loadPosBootstrap = cache(
               ? productAvailable(a.product)
               : null
             : recipeAvailable(a.recipe?.items ?? []),
+        soldToday: soldById.get(a.id) ?? 0,
       }));
 
     return {
