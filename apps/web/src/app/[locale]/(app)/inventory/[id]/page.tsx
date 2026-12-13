@@ -15,6 +15,7 @@ import {
   FileDown,
   FileSpreadsheet,
   ShieldCheck,
+  PieChart,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Badge, Button, Input, Select, cn } from "@prize/ui";
@@ -139,6 +140,7 @@ export default function InventoryDetailPage() {
     isAdmin ||
     permissions.includes("inventory.close") ||
     permissions.includes("inventory.approve_high");
+  const canReports = isAdmin || permissions.includes("reports.view");
 
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -695,10 +697,21 @@ export default function InventoryDetailPage() {
       ) : null}
       {closed && count.snapshot && !blind ? (
         <InlineAlert tone="info">
-          {t("snapshotHint", {
-            value: formatMoney(toNumber(count.snapshot.totalValue), currency, locale),
-            n: count.snapshot._count.lines,
-          })}
+          <span>
+            {t("snapshotHint", {
+              value: formatMoney(toNumber(count.snapshot.totalValue), currency, locale),
+              n: count.snapshot._count.lines,
+            })}
+          </span>
+          {canReports ? (
+            <HotelLink
+              href={`/inventory/${count.id}/consumption`}
+              className="ml-2 inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline"
+            >
+              <PieChart className="h-3.5 w-3.5" />
+              {t("openConsumption")}
+            </HotelLink>
+          ) : null}
         </InlineAlert>
       ) : null}
       {notice ? <InlineAlert tone="info">{notice}</InlineAlert> : null}

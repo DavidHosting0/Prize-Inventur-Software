@@ -9,7 +9,7 @@
   --sidebar-hover: #eef1f5;
   --sidebar-text: #1c2433;
   --sidebar-text-muted: #576173;
-  --sidebar-text-dim: #8a93a3;
+  --sidebar-text-dim: #687181;
   --card: #ffffff;
   --card-hover: #f8f9fb;
   --border: #e2e6ec;
@@ -17,7 +17,8 @@
   --border-subtle: #edf0f3;
   --text: #1c2433;
   --text-muted: #576173;
-  --text-dim: #8a93a3;
+  /* Lightest grey that still reaches 4.5:1 on white and on --bg (WCAG AA for small text). */
+  --text-dim: #687181;
   --primary: #2f5db5;
   --primary-hover: #284f9c;
   --primary-muted: #eef3fb;

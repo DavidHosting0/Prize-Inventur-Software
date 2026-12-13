@@ -21,6 +21,8 @@ import { HotelLink } from "@/components/hotel-link";
 import { displayQty, stockTone } from "@/lib/stock-display";
 import { InlineAlert } from "@/components/inline-alert";
 import { CostCenterSelect } from "@/components/cost-center-select";
+import { PlausibilityHints } from "@/components/plausibility-hints";
+import { adjustmentWarnings } from "@/lib/plausibility";
 
 type StockDetailPanelProps = {
   productId: string | null;
@@ -188,7 +190,8 @@ export function StockDetailPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productId,
-          quantity: adjustQty,
+          // Entered in display units (bottles for liquids); stock is kept in ml.
+          quantity: perDisplayUnit === 1 ? adjustQty : Math.round(adjustQty * perDisplayUnit * 1000) / 1000,
           reason: adjustReason || t("manualReason"),
           costCenterId: adjustCostCenter || null,
         }),
@@ -216,6 +219,17 @@ export function StockDetailPanel({
   const optimal = toNumber(product?.optimalStock ?? 0);
   const max = toNumber(product?.maxStock ?? 0);
   const value = product ? stockValue(qty, product) : 0;
+  const bottleMl = product?.trackLiquid ? toNumber(product.bottleContentMl ?? 0) : 0;
+  /** Stock units per display unit: ml per bottle for liquids, else 1. */
+  const perDisplayUnit = bottleMl > 0 ? bottleMl : 1;
+  const adjustHints = product
+    ? adjustmentWarnings({
+        delta: adjustQty,
+        stock: qty / perDisplayUnit,
+        trackLiquid: bottleMl > 0,
+        bottleContentMl: bottleMl || null,
+      })
+    : [];
   const statusTone = useMemo(() => stockTone(qty, min), [qty, min]);
   const numFmt = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }), [locale]);
 
@@ -312,9 +326,12 @@ export function StockDetailPanel({
                 {error ? <InlineAlert className="!mb-2">{error}</InlineAlert> : null}
                 <div className="grid grid-cols-[96px_1fr] gap-2">
                   <div>
-                    <Label>{t("quantity")} (+/−)</Label>
+                    <Label>
+                      {t("quantity")} (+/−){bottleMl > 0 ? ` · ${unitLabel}` : ""}
+                    </Label>
                     <Input
                       type="number"
+                      step="any"
                       value={adjustQty}
                       onChange={(e) => setAdjustQty(Number(e.target.value) || 0)}
                     />
@@ -341,6 +358,12 @@ export function StockDetailPanel({
                     {t("adjust")}
                   </Button>
                 </div>
+                {bottleMl > 0 && adjustQty !== 0 ? (
+                  <p className="mt-2 text-[12px] text-[var(--text-muted)]">
+                    {t("adjustMlHint", { ml: Math.round(adjustQty * bottleMl) })}
+                  </p>
+                ) : null}
+                <PlausibilityHints className="mt-2" warnings={adjustHints} />
               </div>
             ) : null}
 

@@ -58,7 +58,9 @@
     "rememberUsername": "Benutzername merken",
     "contactAdmin": "Admin für Zugang kontaktieren",
     "installApp": "App auf dem Handy installieren",
-    "signingIn": "Anmeldung…"
+    "signingIn": "Anmeldung…",
+    "accountLocked": "Zu viele falsche Passwörter. Das Konto ist für 15 Minuten gesperrt.",
+    "contactAdminHint": "Bitte an die Hotelleitung oder die Gruppen-Administration wenden."
   },
   "nav": {
     "sections": {
@@ -232,7 +234,7 @@
     "countStatusREVIEW": "In Prüfung",
     "alertsSub": "{n} brauchen Aufmerksamkeit",
     "alertsNone": "Gerade gibt es nichts zu tun.",
-    "belowMinItem": "{qty} · Minimum {min}",
+    "belowMinItem": "{qty} {unit} · Minimum {min} {unit}",
     "underMin": "{name} unter Mindestbestand",
     "order": "Bestellen",
     "all": "Alle",
@@ -364,7 +366,8 @@
       "CARTON": "Kt.",
       "PACK": "Pck."
     },
-    "unit": "Einheit"
+    "unit": "Einheit",
+    "adjustMlHint": "Wird als {ml} ml gebucht."
   },
   "pos": {
     "title": "Kasse",
@@ -754,7 +757,8 @@
     },
     "countOnPhone": "Am Handy zählen",
     "liveView": "Live",
-    "snapshotHint": "Lagerwert beim Abschluss: {value} ({n} Artikel mit Bestand). Dieser Stand ist der Anfangsbestand für die nächste Auswertung."
+    "snapshotHint": "Lagerwert beim Abschluss: {value} ({n} Artikel mit Bestand). Dieser Stand ist der Anfangsbestand für die nächste Auswertung.",
+    "openConsumption": "Wareneinsatz ansehen"
   },
   "goodsReceipt": {
     "title": "Wareneingang",
@@ -855,7 +859,7 @@
     "subtitle": "Einkauf und Bestellvorschlaege",
     "suggestions": "Bestellvorschlaege",
     "orders": "Bestellungen",
-    "createFromSuggestions": "PO aus Vorschlaegen",
+    "createFromSuggestions": "Zur Nachbestellung",
     "noSuggestions": "Keine Vorschlaege — Bestände ok",
     "stock": "Bestand",
     "submit": "Bestellen"
@@ -1073,7 +1077,11 @@
       "categories": "Warengruppen",
       "categoriesHint": "Gilt, wenn die Kasse keine eigene Kostenstelle hat, und für Schwund ohne eigene Auswahl.",
       "byCategory": "Nach Warengruppe",
-      "unassigned": "Nicht zugeordnet"
+      "unassigned": "Nicht zugeordnet",
+      "target": "Soll",
+      "targetHint": "Soll-Wareneinsatz in % vom Nettoumsatz (Food-Cost-Ziel). Leer lassen, wenn es keins gibt.",
+      "targetAria": "Soll-Wareneinsatz für {name} in Prozent",
+      "targetInvalid": "Der Sollwert muss zwischen 0 und 100 % liegen."
     },
     "cardBrands": "Kartenmarken für „Karte offline“",
     "cardBrandsHint": "Diese Marken stehen an der Kasse zur Wahl, wenn eine Karte am separaten Kartengerät bezahlt wird. Die ersten neun lassen sich auch mit den Tasten 1–9 wählen.",
@@ -1457,30 +1465,6 @@
         "status": "Status"
       }
     },
-    "reorder": {
-      "title": "Nachbestellung",
-      "subtitle": "Artikel unter Mindestbestand mit Bestellvorschlag",
-      "hintUrgent": "Lieferzeit ≤ 2 Tage",
-      "kpis": {
-        "belowMin": "Unter Mindestbestand",
-        "orderValue": "Vorschlagswert",
-        "urgent": "Dringend",
-        "coverageDays": "Reichweite Ø"
-      },
-      "tables": {
-        "suggestions": "Bestellvorschläge"
-      },
-      "columns": {
-        "product": "Artikel",
-        "sku": "SKU",
-        "stock": "Bestand",
-        "min": "Min.",
-        "suggested": "Vorschlag",
-        "supplier": "Lieferant",
-        "leadTime": "Lieferzeit",
-        "status": "Status"
-      }
-    },
     "outlets": {
       "title": "Kostenstellen",
       "subtitle": "Lagerwert und Sollbestand je Outlet",
@@ -1550,75 +1534,6 @@
         "eggs": "Eier",
         "nuts": "Nüsse",
         "fish": "Fisch"
-      }
-    },
-    "food-cost": {
-      "title": "Food Cost",
-      "subtitle": "Theoretischer vs. tatsächlicher Wareneinsatz je Outlet",
-      "hintTarget": "Ziel 28 %",
-      "hintVariance": "Gegen Theorie",
-      "kpis": {
-        "overall": "Food Cost gesamt",
-        "theoretical": "Theoretisch",
-        "variance": "Differenz",
-        "revenue7d": "Umsatz 7 Tage"
-      },
-      "tables": {
-        "byOutlet": "Nach Outlet"
-      },
-      "columns": {
-        "outlet": "Outlet",
-        "revenue": "Umsatz",
-        "theoretical": "Theorie",
-        "actual": "Ist",
-        "foodCost": "Wareneinsatz",
-        "variance": "Diff.",
-        "status": "Status"
-      }
-    },
-    "variances": {
-      "title": "Inventurdifferenzen",
-      "subtitle": "Buchbestand vs. letzte Zählung, 15.09.2026",
-      "kpis": {
-        "lastCount": "Letzte Inventur",
-        "shortage": "Fehlmenge",
-        "overage": "Mehrbestand",
-        "net": "Saldo"
-      },
-      "tables": {
-        "lines": "Differenzpositionen"
-      },
-      "columns": {
-        "product": "Artikel",
-        "sku": "SKU",
-        "book": "Buch",
-        "counted": "gezählt",
-        "diff": "Diff.",
-        "value": "Wert",
-        "reason": "Ursache"
-      }
-    },
-    "valuation": {
-      "title": "Lagerbewertung",
-      "subtitle": "Bestandswert nach Warengruppe, FIFO vs. Durchschnitt",
-      "hintFifo": "FIFO über Durchschnitt",
-      "kpis": {
-        "stockValue": "Lagerwert",
-        "fifoDelta": "FIFO-Delta",
-        "categories": "Warengruppen",
-        "slowMovers": "Ladenhüter"
-      },
-      "tables": {
-        "byCategory": "Nach Warengruppe"
-      },
-      "columns": {
-        "category": "Warengruppe",
-        "skus": "SKUs",
-        "qty": "Menge",
-        "avgValue": "Durchschnitt",
-        "fifoValue": "FIFO",
-        "share": "Anteil",
-        "abc": "ABC"
       }
     },
     "group-revenue": {
@@ -1906,5 +1821,208 @@
     "label": "Kostenstelle",
     "auto": "Automatisch (nach Warengruppe)",
     "none": "Keine – nur Korrektur"
+  },
+  "consumption": {
+    "title": "Wareneinsatz",
+    "exportCsv": "CSV exportieren",
+    "period": "Zeitraum {from} – {to} ({days, plural, one {# Tag} other {# Tage}}).",
+    "openingFrom": "Anfangsbestand aus „{name}“.",
+    "estimatedHint": "Ein Teil der Buchungen stammt von vor der Bewertung (vor dem Update) und ist mit dem heutigen Einkaufspreis bewertet.",
+    "notReady": {
+      "NOT_CLOSED": "Der Bericht entsteht, sobald die Inventur abgeschlossen ist.",
+      "NO_SNAPSHOT": "Diese Inventur wurde vor dem Update abgeschlossen. Für sie gibt es keinen eingefrorenen Bestand.",
+      "NO_OPENING": "Das ist die erste Inventur mit eingefrorenem Bestand und damit der Startpunkt. Der erste Bericht entsteht mit der nächsten abgeschlossenen Inventur."
+    },
+    "kpiConsumption": "Wareneinsatz",
+    "kpiConsumptionHint": "Anfang + Einkauf − Ende",
+    "kpiExplained": "Erklärt",
+    "kpiUnexplained": "Unerklärt",
+    "kpiPrevious": "Unerklärt bei der Inventur davor",
+    "previousHint": "bis „{name}“",
+    "previousNone": "Keine frühere Periode",
+    "ofConsumption": "{pct} vom Wareneinsatz",
+    "flowTitle": "So setzt sich der Verbrauch zusammen",
+    "flowHint": "Erklärt ist, was gebucht wurde: Verkäufe an der Kasse (Rezepte mit ihren Zutaten), Minibar, Schwund und Entnahmen für eine Kostenstelle. Unerklärt sind Inventurdifferenzen und Korrekturen ohne Kostenstelle.",
+    "revaluation": "Preisänderungen",
+    "parts": {
+      "sold": "Verkauf",
+      "minibar": "Minibar",
+      "waste": "Schwund",
+      "withdrawn": "Entnahmen",
+      "unexplained": "Unerklärt"
+    },
+    "byCategory": "Nach Warengruppe",
+    "byCostCenter": "Erklärter Verbrauch nach Kostenstelle",
+    "noCostCenter": "Nicht zugeordnet",
+    "reasons": "Gründe für Differenzen in dieser Inventur",
+    "reasonsEmpty": "Keine Gründe erfasst.",
+    "articles": "Artikel",
+    "search": "Artikel suchen…",
+    "onlyDiff": "Nur mit unerklärter Menge",
+    "noLines": "Keine Artikel.",
+    "empty": "Keine Daten.",
+    "colArticle": "Artikel",
+    "colGroup": "Warengruppe",
+    "colUnit": "Einheit",
+    "colOpening": "Anfang",
+    "colPurchases": "Einkauf",
+    "colClosing": "Ende",
+    "colConsumption": "Verbrauch",
+    "colOtherExplained": "Schwund, Minibar, Entnahme",
+    "colShare": "Anteil unerklärt",
+    "colReason": "Grund",
+    "colCostCenter": "Kostenstelle",
+    "colLines": "Artikel",
+    "colValueDiff": "Differenz",
+    "footnote": "Mengen in Einkaufseinheiten (Getränke in Flaschen). Werte zum gleitenden Durchschnittspreis. Unerklärte Mengen sind zum Preis am Ende der Periode bewertet.",
+    "units": {
+      "PIECE": "Stk.",
+      "KG": "kg",
+      "G": "g",
+      "LITER": "l",
+      "ML": "ml",
+      "BOTTLE": "Fl.",
+      "CARTON": "Kt.",
+      "PACK": "Pck."
+    }
+  },
+  "variancesPage": {
+    "title": "Inventurdifferenzen",
+    "subtitle": "Wareneinsatz und unerklärter Verlust pro Inventur",
+    "kpiLast": "Unerklärt bei der letzten Inventur",
+    "kpiLastValue": "Unerklärt in CHF (letzte)",
+    "ofConsumptionValue": "von {value} Wareneinsatz",
+    "kpiAverage": "Durchschnitt unerklärt",
+    "kpiTotal": "Unerklärt gesamt",
+    "acrossCounts": "über {n, plural, one {# Inventur} other {# Inventuren}}",
+    "none": "Noch keine Auswertung",
+    "chartTitle": "Anteil unerklärt pro Inventur",
+    "chartShare": "Anteil unerklärt",
+    "listTitle": "Abgeschlossene Inventuren",
+    "empty": "Noch keine abgeschlossene Inventur mit eingefrorenem Bestand.",
+    "colCount": "Inventur",
+    "colPeriod": "Zeitraum",
+    "colStockValue": "Lagerwert am Ende",
+    "startingPoint": "Startpunkt: Der Vergleich beginnt mit der nächsten Inventur.",
+    "open": "Bericht",
+    "footnote": "Grundlage sind die beim Abschluss eingefrorenen Bestände. Teilinventuren frieren den ganzen Lagerbestand ein; ihre Perioden enthalten nur die Differenzen der gezählten Artikel.",
+    "types": {
+      "FULL": "Stichtagsinventur",
+      "PARTIAL": "Teilinventur",
+      "CYCLE": "Permanente Inventur"
+    }
+  },
+  "valuationPage": {
+    "title": "Lagerbewertung",
+    "subtitle": "Lagerwert heute, nach Warengruppe und über die Zeit",
+    "kpiTotal": "Lagerwert heute",
+    "articles": "{n, plural, one {# Artikel} other {# Artikel}} an Lager",
+    "kpiSinceCount": "Veränderung seit der letzten Inventur",
+    "sinceCountHint": "Inventur vom {date}",
+    "noCount": "Noch keine Inventur mit eingefrorenem Bestand",
+    "kpiSlow": "Ladenhüter",
+    "slowHint": "{n, plural, one {# Artikel} other {# Artikel}} ohne Verbrauch seit {days} Tagen",
+    "kpiGroups": "Warengruppen",
+    "biggestGroup": "Grösster Wert: {name}",
+    "historyTitle": "Lagerwert bei den Inventuren",
+    "historyEmpty": "Der Verlauf entsteht mit den abgeschlossenen Inventuren.",
+    "byGroup": "Nach Warengruppe",
+    "topTitle": "Wertvollste Artikel",
+    "slowTitle": "Ladenhüter (kein Verbrauch seit {days} Tagen)",
+    "slowEmpty": "Keine Ladenhüter.",
+    "empty": "Kein Bestand.",
+    "colStock": "Bestand",
+    "colUnitCost": "Ø Preis",
+    "colValue": "Wert",
+    "colShare": "Anteil",
+    "colLastMovement": "Letzte Buchung",
+    "footnote": "Bewertet zum gleitenden Durchschnittspreis (Einkaufspreis pro Einkaufseinheit). Ladenhüter: Bestand ohne Verkauf, Schwund oder Entnahme im Zeitraum.",
+    "anomaliesTitle": "Auffällige Bestände ({n})",
+    "anomaliesHint": "Vermutlich Fehlbuchungen. Am besten bei der nächsten Zählung prüfen.",
+    "colIssue": "Auffälligkeit",
+    "anomaly": {
+      "NEGATIVE": "Negativer Bestand: Es wurde mehr ausgebucht als da war.",
+      "SMALL_BOTTLE_REST": "Rest von {detail} ml in einer kleinen Flasche. Kleine Flaschen gehen normalerweise ganz raus.",
+      "OVER_MAX": "Mehr als dreimal der Maximalbestand ({detail}).",
+      "NO_PRICE": "Kein Einkaufspreis: Der Bestand zählt mit 0 im Lagerwert."
+    }
+  },
+  "foodCostPage": {
+    "title": "Food Cost",
+    "subtitle": "Wareneinsatz im Verhältnis zum Nettoumsatz, pro Kostenstelle",
+    "prevMonth": "Vormonat",
+    "nextMonth": "Nächster Monat",
+    "kpiRevenue": "Nettoumsatz",
+    "kpiRevenueHint": "Kasse und Minibar, ohne MWST",
+    "kpiCost": "Wareneinsatz",
+    "kpiCostHint": "Verkauf, Minibar, Schwund, Entnahmen",
+    "kpiShare": "Food Cost",
+    "targetHint": "Soll {pct}",
+    "noTarget": "Kein Sollwert hinterlegt",
+    "kpiActual": "Inkl. Inventurdifferenzen",
+    "kpiActualHint": "{value} Differenzen und Korrekturen im Monat",
+    "trendTitle": "Die letzten sechs Monate",
+    "byCostCenter": "Nach Kostenstelle",
+    "editTargets": "Sollwerte bearbeiten",
+    "colShare": "Ist",
+    "colTarget": "Soll",
+    "noRevenue": "kein Umsatz",
+    "total": "Gesamt",
+    "byCategory": "Wareneinsatz nach Warengruppe",
+    "colOfCost": "Anteil",
+    "topTitle": "Teuerste verkaufte Artikel",
+    "colQty": "Menge",
+    "empty": "Keine Buchungen in diesem Monat.",
+    "footnote": "Wareneinsatz zum gleitenden Durchschnittspreis zum Zeitpunkt der Buchung. Rezepte zählen mit ihren Zutaten. Umsatz und Verbrauch landen auf der Kostenstelle der Kasse, sonst auf der der Warengruppe. Inventurdifferenzen sind keiner Kostenstelle zugeordnet."
+  },
+  "reorderPage": {
+    "title": "Nachbestellung",
+    "subtitle": "Vorschläge aus Bestand, Verbrauch, Lieferzeit und offenen Bestellungen",
+    "toOrders": "Zu den Bestellungen",
+    "kpiLines": "Artikel zum Bestellen",
+    "kpiLinesHint": "von {n} überwachten Artikeln",
+    "kpiOut": "Ausverkauft",
+    "kpiOutHint": "Bestand 0 oder darunter",
+    "kpiBelowMin": "Unter Mindestbestand",
+    "kpiBelowMinHint": "Bestand unter dem Minimum",
+    "kpiValue": "Bestellwert",
+    "kpiValueHint": "bei {n, plural, one {# Lieferant} other {# Lieferanten}}",
+    "allGood": "Alles gedeckt. Keiner der {n} überwachten Artikel muss bestellt werden.",
+    "noSupplier": "Ohne Lieferant",
+    "noSupplierHint": "Diesen Artikeln ist kein Lieferant zugeordnet. Lieferant im Artikel hinterlegen, um zu bestellen.",
+    "supplierMeta": "Lieferzeit {days, plural, one {# Tag} other {# Tage}} · {n, plural, one {# Artikel} other {# Artikel}}",
+    "minOrder": "Mindestbestellwert {value}",
+    "belowMinOrder": "Der Bestellwert liegt unter dem Mindestbestellwert von {value}.",
+    "createDraft": "Bestellentwurf anlegen",
+    "created": "Bestellentwurf für {supplier} mit {n, plural, one {# Artikel} other {# Artikeln}} angelegt. Du findest ihn unter Bestellungen.",
+    "nothingToOrder": "Keine Menge zum Bestellen.",
+    "colStatus": "Status",
+    "colStock": "Bestand",
+    "colMin": "Min.",
+    "colOrdered": "Bestellt",
+    "colDailyUse": "Ø pro Tag",
+    "colCover": "Reicht noch",
+    "colOrder": "Bestellen",
+    "colValue": "Wert",
+    "days": "{n} T.",
+    "qtyAria": "Bestellmenge für {name}",
+    "inDraftHint": "davon {n} in einem Bestellentwurf",
+    "urgency": {
+      "OUT": "Ausverkauft",
+      "BELOW_MIN": "Unter Minimum",
+      "REORDER": "Bestellpunkt erreicht"
+    },
+    "footnote": "Ø pro Tag aus Verkäufen, Minibar, Schwund und Entnahmen der letzten {days} Tage. Bestellpunkt = Mindestbestand + Verbrauch während der Lieferzeit. Bestellt wird bis zum optimalen Bestand oder bis der Bestand {review} Tage über die Lieferung hinaus reicht, höchstens bis zum Maximalbestand. Offene Bestellungen und Entwürfe zählen schon mit. Getränke in Flaschen."
+  },
+  "plausibility": {
+    "LIQUID_ML": "{ml} sieht nach Millilitern aus. Gezählt wird in Flaschen: {ml} wären {bottles} Flaschen.",
+    "PRICE_UP": "Preis {percent} % über dem bisherigen Einkaufspreis ({ref}). Tippfehler oder neue Preisliste?",
+    "PRICE_DOWN": "Preis {percent} % unter dem bisherigen Einkaufspreis ({ref}). Tippfehler oder Aktion?",
+    "PRICE_ZERO": "Kein Einkaufspreis. Der Lagerwert wird damit zu tief.",
+    "DAMAGED_GT_DELIVERED": "Mehr beschädigt als geliefert.",
+    "QTY_HIGH": "Deutlich mehr als üblich (sonst bis etwa {typical}).",
+    "NEGATIVE_RESULT": "Der Bestand wäre danach negativ ({after}).",
+    "LARGE_SHARE": "Damit wird {percent} % des Bestands ausgebucht.",
+    "checkBeforeSave": "{n, plural, one {# Hinweis} other {# Hinweise}} zu den Mengen oder Preisen. Bitte prüfen, bevor du speicherst."
   }
 }

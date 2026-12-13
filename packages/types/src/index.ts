@@ -281,13 +281,23 @@ export function formatMoney({
   currency,
   locale = "de-CH",
 }: MoneyFormatInput): string {
-  const value = typeof amount === "string" ? Number(amount) : amount;
-  return new Intl.NumberFormat(locale, {
+  const raw = typeof amount === "string" ? Number(amount) : amount;
+  // An amount that rounds to 0.00 is shown without a minus sign.
+  const value = Math.round(raw * 100) === 0 ? 0 : raw;
+  const fmt = new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value);
+  });
+  if (!(value < 0)) return fmt.format(value);
+  // de-CH puts the minus straight after the code ("CHF-0.90"); keep a (non-breaking) space: "CHF -0.90".
+  return fmt
+    .formatToParts(value)
+    .map((part, i, parts) =>
+      part.type === "minusSign" && parts[i - 1]?.type === "currency" ? `\u00a0${part.value}` : part.value
+    )
+    .join("");
 }
 
 export const INTEGRATION_PROVIDERS = [

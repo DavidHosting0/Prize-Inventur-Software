@@ -211,6 +211,8 @@ export const costCenterSchema = z.object({
   name: z.string().trim().min(1).max(60),
   sortOrder: z.coerce.number().int().min(0).max(999).optional(),
   isActive: z.boolean().optional(),
+  /** Food cost target in % of net revenue; null clears it. */
+  targetCostPercent: z.number().min(0).max(100).nullable().optional(),
 });
 
 export const costCenterAssignSchema = z.object({

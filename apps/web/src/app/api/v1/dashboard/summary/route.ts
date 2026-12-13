@@ -7,6 +7,9 @@ import {
 } from "@/lib/api";
 import { requireHotelContext } from "@/lib/tenant";
 import { prisma } from "@/lib/db";
+import { displayQty } from "@/lib/stock-display";
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
 import {
   format,
   startOfDay,
@@ -153,13 +156,19 @@ export async function GET() {
           name: string;
           qty: Prisma.Decimal | number;
           min: Prisma.Decimal | number;
+          unit: string;
+          trackLiquid: boolean;
+          bottleContentMl: Prisma.Decimal | null;
         }>
       >`
         SELECT
           p.id,
           p.name,
           sl.quantity AS qty,
-          p."minStock" AS min
+          p."minStock" AS min,
+          p.unit::text AS unit,
+          p."trackLiquid" AS "trackLiquid",
+          p."bottleContentMl" AS "bottleContentMl"
         FROM "StockLevel" sl
         INNER JOIN "Product" p ON p.id = sl."productId"
         INNER JOIN "Warehouse" w ON w.id = sl."warehouseId"
@@ -197,7 +206,7 @@ export async function GET() {
           reason: true,
           createdAt: true,
           value: true,
-          product: { select: { name: true, unit: true } },
+          product: { select: { name: true, unit: true, trackLiquid: true, bottleContentMl: true } },
           costCenter: { select: { name: true } },
           user: { select: { name: true } },
         },
@@ -338,17 +347,36 @@ export async function GET() {
         qty: Number(p._sum.quantity ?? 0),
         revenue: Number(p._sum.lineTotal ?? 0),
       })),
-      recentMovements: recentMovements.map((m) => ({
-        ...m,
-        value: m.value == null ? null : Number(m.value),
-      })),
+      // Liquids are booked in ml; the dashboard shows them in bottles like the stock page.
+      recentMovements: recentMovements.map(({ product, ...m }) => {
+        const shown = displayQty(Number(m.quantity), {
+          unit: product.unit,
+          trackLiquid: product.trackLiquid,
+          bottleContentMl: product.bottleContentMl?.toString() ?? null,
+        });
+        return {
+          ...m,
+          quantity: String(round3(shown.amount)),
+          value: m.value == null ? null : Number(m.value),
+          product: { name: product.name, unit: shown.unit },
+        };
+      }),
       alerts,
-      criticalProducts: criticalProducts.map((p) => ({
-        id: p.id,
-        name: p.name,
-        qty: Number(p.qty),
-        min: Number(p.min),
-      })),
+      criticalProducts: criticalProducts.map((p) => {
+        const liquid = {
+          unit: p.unit,
+          trackLiquid: p.trackLiquid,
+          bottleContentMl: p.bottleContentMl?.toString() ?? null,
+        };
+        const qty = displayQty(Number(p.qty), liquid);
+        return {
+          id: p.id,
+          name: p.name,
+          qty: round3(qty.amount),
+          min: round3(displayQty(Number(p.min), liquid).amount),
+          unit: qty.unit,
+        };
+      }),
       usage: {
         month: round2(usageMonth),
         previousMonthToDate: round2(usagePrev),

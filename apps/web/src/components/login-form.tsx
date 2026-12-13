@@ -7,6 +7,9 @@ import { useSearchParams } from "next/navigation";
 import { hotelAppPath, localeAppPath } from "@/lib/hotel-url";
 
 const REMEMBER_KEY = "prize-login-email";
+const DEV_PREFILL = process.env.NODE_ENV === "development";
+/** Optional address for "contact the admin"; without it the link is plain text. */
+const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -17,8 +20,9 @@ export function LoginForm() {
   const t = useTranslations("auth");
   const locale = useLocale();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState("admin@demo-hotel.ch");
-  const [password, setPassword] = useState("Demo123!");
+  // The seed account is only filled in on a dev machine, never in production.
+  const [email, setEmail] = useState(DEV_PREFILL ? "admin@demo-hotel.ch" : "");
+  const [password, setPassword] = useState(DEV_PREFILL ? "Demo123!" : "");
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -78,7 +82,7 @@ export function LoginForm() {
     });
     setLoading(false);
     if (res?.error) {
-      setError(t("invalidCredentials"));
+      setError(res.code === "locked" ? t("accountLocked") : t("invalidCredentials"));
       return;
     }
 
@@ -172,9 +176,15 @@ export function LoginForm() {
             />
             <span>{t("rememberUsername")}</span>
           </label>
-          <a className="login-link" href="mailto:admin@demo-hotel.ch">
-            {t("contactAdmin")}
-          </a>
+          {SUPPORT_EMAIL ? (
+            <a className="login-link" href={`mailto:${SUPPORT_EMAIL}`}>
+              {t("contactAdmin")}
+            </a>
+          ) : (
+            <span className="login-link" title={t("contactAdminHint")}>
+              {t("contactAdmin")}
+            </span>
+          )}
         </div>
 
         <button type="submit" className="login-submit" disabled={loading}>

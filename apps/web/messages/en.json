@@ -58,7 +58,9 @@
     "rememberUsername": "Remember username",
     "contactAdmin": "Contact admin for access",
     "installApp": "Install app on your phone",
-    "signingIn": "Signing in…"
+    "signingIn": "Signing in…",
+    "accountLocked": "Too many wrong passwords. The account is locked for 15 minutes.",
+    "contactAdminHint": "Please ask the hotel management or the group administration."
   },
   "nav": {
     "sections": {
@@ -232,7 +234,7 @@
     "countStatusREVIEW": "In review",
     "alertsSub": "{n} need attention",
     "alertsNone": "Nothing to do right now.",
-    "belowMinItem": "{qty} · minimum {min}",
+    "belowMinItem": "{qty} {unit} · minimum {min} {unit}",
     "underMin": "{name} below minimum",
     "order": "Order",
     "all": "All",
@@ -364,7 +366,8 @@
       "CARTON": "ctn",
       "PACK": "pk"
     },
-    "unit": "Unit"
+    "unit": "Unit",
+    "adjustMlHint": "Booked as {ml} ml."
   },
   "pos": {
     "title": "POS",
@@ -754,7 +757,8 @@
     },
     "countOnPhone": "Count on phone",
     "liveView": "Live",
-    "snapshotHint": "Stock value at closing: {value} ({n} articles in stock). This is the opening stock for the next analysis."
+    "snapshotHint": "Stock value at closing: {value} ({n} articles in stock). This is the opening stock for the next analysis.",
+    "openConsumption": "View cost of goods"
   },
   "goodsReceipt": {
     "title": "Goods receipt",
@@ -855,7 +859,7 @@
     "subtitle": "Purchasing and order suggestions",
     "suggestions": "Order suggestions",
     "orders": "Orders",
-    "createFromSuggestions": "Create PO from suggestions",
+    "createFromSuggestions": "Open reorder",
     "noSuggestions": "No suggestions — stock levels OK",
     "stock": "Stock",
     "submit": "Submit order"
@@ -1073,7 +1077,11 @@
       "categories": "Article groups",
       "categoriesHint": "Used when the till has no cost center of its own, and for waste without a choice.",
       "byCategory": "By article group",
-      "unassigned": "Not assigned"
+      "unassigned": "Not assigned",
+      "target": "Target",
+      "targetHint": "Target cost of goods in % of net revenue (food cost target). Leave empty if there is none.",
+      "targetAria": "Target cost of goods for {name} in percent",
+      "targetInvalid": "The target must be between 0 and 100 %."
     },
     "cardBrands": "Card brands for “Card offline”",
     "cardBrandsHint": "These brands are offered at the till when a card is paid on the separate card device. The first nine can also be picked with the keys 1–9.",
@@ -1457,30 +1465,6 @@
         "status": "Status"
       }
     },
-    "reorder": {
-      "title": "Reorder",
-      "subtitle": "Items below minimum with suggested order qty",
-      "hintUrgent": "Lead time ≤ 2 days",
-      "kpis": {
-        "belowMin": "Below minimum",
-        "orderValue": "Suggested value",
-        "urgent": "Urgent",
-        "coverageDays": "Coverage avg"
-      },
-      "tables": {
-        "suggestions": "Reorder suggestions"
-      },
-      "columns": {
-        "product": "Product",
-        "sku": "SKU",
-        "stock": "Stock",
-        "min": "Min.",
-        "suggested": "Suggested",
-        "supplier": "Supplier",
-        "leadTime": "Lead time",
-        "status": "Status"
-      }
-    },
     "outlets": {
       "title": "Cost centers",
       "subtitle": "Stock value and par levels by outlet",
@@ -1550,75 +1534,6 @@
         "eggs": "Eggs",
         "nuts": "Nuts",
         "fish": "Fish"
-      }
-    },
-    "food-cost": {
-      "title": "Food cost",
-      "subtitle": "Theoretical vs actual cost of goods by outlet",
-      "hintTarget": "Target 28%",
-      "hintVariance": "Vs theoretical",
-      "kpis": {
-        "overall": "Overall food cost",
-        "theoretical": "Theoretical",
-        "variance": "Variance",
-        "revenue7d": "Revenue 7 days"
-      },
-      "tables": {
-        "byOutlet": "By outlet"
-      },
-      "columns": {
-        "outlet": "Outlet",
-        "revenue": "Revenue",
-        "theoretical": "Theory",
-        "actual": "Actual",
-        "foodCost": "COGS",
-        "variance": "Var.",
-        "status": "Status"
-      }
-    },
-    "variances": {
-      "title": "Count variances",
-      "subtitle": "Book stock vs last count, 15 Sep 2026",
-      "kpis": {
-        "lastCount": "Last count",
-        "shortage": "Shortage",
-        "overage": "Overage",
-        "net": "Net"
-      },
-      "tables": {
-        "lines": "Variance lines"
-      },
-      "columns": {
-        "product": "Product",
-        "sku": "SKU",
-        "book": "Book",
-        "counted": "Counted",
-        "diff": "Diff.",
-        "value": "Value",
-        "reason": "Reason"
-      }
-    },
-    "valuation": {
-      "title": "Stock valuation",
-      "subtitle": "Stock value by category, FIFO vs average",
-      "hintFifo": "FIFO above average",
-      "kpis": {
-        "stockValue": "Stock value",
-        "fifoDelta": "FIFO delta",
-        "categories": "Categories",
-        "slowMovers": "Slow movers"
-      },
-      "tables": {
-        "byCategory": "By category"
-      },
-      "columns": {
-        "category": "Category",
-        "skus": "SKUs",
-        "qty": "Qty",
-        "avgValue": "Average",
-        "fifoValue": "FIFO",
-        "share": "Share",
-        "abc": "ABC"
       }
     },
     "group-revenue": {
@@ -1906,5 +1821,208 @@
     "label": "Cost center",
     "auto": "Automatic (by article group)",
     "none": "None – correction only"
+  },
+  "consumption": {
+    "title": "Cost of goods",
+    "exportCsv": "Export CSV",
+    "period": "Period {from} – {to} ({days, plural, one {# day} other {# days}}).",
+    "openingFrom": "Opening stock from “{name}”.",
+    "estimatedHint": "Some movements are older than the valuation (before the update) and are valued at today’s purchase price.",
+    "notReady": {
+      "NOT_CLOSED": "The report is made once the count is closed.",
+      "NO_SNAPSHOT": "This count was closed before the update. There is no frozen stock for it.",
+      "NO_OPENING": "This is the first count with frozen stock, so it is the starting point. The first report comes with the next closed count."
+    },
+    "kpiConsumption": "Cost of goods",
+    "kpiConsumptionHint": "Opening + purchases − closing",
+    "kpiExplained": "Explained",
+    "kpiUnexplained": "Unexplained",
+    "kpiPrevious": "Unexplained in the count before",
+    "previousHint": "up to “{name}”",
+    "previousNone": "No earlier period",
+    "ofConsumption": "{pct} of cost of goods",
+    "flowTitle": "How the consumption adds up",
+    "flowHint": "Explained is what was booked: till sales (recipes with their ingredients), minibar, waste and withdrawals for a cost center. Unexplained are count differences and corrections without a cost center.",
+    "revaluation": "Price changes",
+    "parts": {
+      "sold": "Sales",
+      "minibar": "Minibar",
+      "waste": "Waste",
+      "withdrawn": "Withdrawals",
+      "unexplained": "Unexplained"
+    },
+    "byCategory": "By group",
+    "byCostCenter": "Explained consumption by cost center",
+    "noCostCenter": "Not assigned",
+    "reasons": "Reasons for differences in this count",
+    "reasonsEmpty": "No reasons given.",
+    "articles": "Articles",
+    "search": "Search articles…",
+    "onlyDiff": "Only with unexplained quantity",
+    "noLines": "No articles.",
+    "empty": "No data.",
+    "colArticle": "Article",
+    "colGroup": "Group",
+    "colUnit": "Unit",
+    "colOpening": "Opening",
+    "colPurchases": "Purchases",
+    "colClosing": "Closing",
+    "colConsumption": "Consumption",
+    "colOtherExplained": "Waste, minibar, withdrawal",
+    "colShare": "Unexplained share",
+    "colReason": "Reason",
+    "colCostCenter": "Cost center",
+    "colLines": "Articles",
+    "colValueDiff": "Difference",
+    "footnote": "Quantities in purchase units (drinks in bottles). Values at the moving average price. Unexplained quantities are valued at the price at the end of the period.",
+    "units": {
+      "PIECE": "pcs",
+      "KG": "kg",
+      "G": "g",
+      "LITER": "l",
+      "ML": "ml",
+      "BOTTLE": "btl.",
+      "CARTON": "ctn.",
+      "PACK": "pck."
+    }
+  },
+  "variancesPage": {
+    "title": "Count differences",
+    "subtitle": "Cost of goods and unexplained loss per count",
+    "kpiLast": "Unexplained in the last count",
+    "kpiLastValue": "Unexplained in CHF (last)",
+    "ofConsumptionValue": "of {value} cost of goods",
+    "kpiAverage": "Average unexplained",
+    "kpiTotal": "Unexplained in total",
+    "acrossCounts": "across {n, plural, one {# count} other {# counts}}",
+    "none": "No report yet",
+    "chartTitle": "Unexplained share per count",
+    "chartShare": "Unexplained share",
+    "listTitle": "Closed counts",
+    "empty": "No closed count with frozen stock yet.",
+    "colCount": "Count",
+    "colPeriod": "Period",
+    "colStockValue": "Stock value at the end",
+    "startingPoint": "Starting point: the comparison begins with the next count.",
+    "open": "Report",
+    "footnote": "Based on the stock frozen when each count closed. Partial counts freeze the whole stock; their periods only contain the differences of the counted articles.",
+    "types": {
+      "FULL": "Full count",
+      "PARTIAL": "Partial count",
+      "CYCLE": "Cycle count"
+    }
+  },
+  "valuationPage": {
+    "title": "Stock valuation",
+    "subtitle": "Stock value today, by group and over time",
+    "kpiTotal": "Stock value today",
+    "articles": "{n, plural, one {# article} other {# articles}} in stock",
+    "kpiSinceCount": "Change since the last count",
+    "sinceCountHint": "Count of {date}",
+    "noCount": "No count with frozen stock yet",
+    "kpiSlow": "Slow movers",
+    "slowHint": "{n, plural, one {# article} other {# articles}} without consumption for {days} days",
+    "kpiGroups": "Groups",
+    "biggestGroup": "Largest value: {name}",
+    "historyTitle": "Stock value at the counts",
+    "historyEmpty": "The history builds up with the closed counts.",
+    "byGroup": "By group",
+    "topTitle": "Most valuable articles",
+    "slowTitle": "Slow movers (no consumption for {days} days)",
+    "slowEmpty": "No slow movers.",
+    "empty": "No stock.",
+    "colStock": "Stock",
+    "colUnitCost": "Avg. price",
+    "colValue": "Value",
+    "colShare": "Share",
+    "colLastMovement": "Last movement",
+    "footnote": "Valued at the moving average price (purchase price per purchase unit). Slow movers: stock without sale, waste or withdrawal in the period.",
+    "anomaliesTitle": "Suspicious stock levels ({n})",
+    "anomaliesHint": "Probably wrong bookings. Best checked at the next count.",
+    "colIssue": "Issue",
+    "anomaly": {
+      "NEGATIVE": "Negative stock: more was booked out than there was.",
+      "SMALL_BOTTLE_REST": "Rest of {detail} ml in a small bottle. Small bottles usually go out whole.",
+      "OVER_MAX": "More than three times the max. stock ({detail}).",
+      "NO_PRICE": "No purchase price: the stock counts as 0 in the stock value."
+    }
+  },
+  "foodCostPage": {
+    "title": "Food cost",
+    "subtitle": "Cost of goods against net revenue, per cost center",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "kpiRevenue": "Net revenue",
+    "kpiRevenueHint": "Till and minibar, without VAT",
+    "kpiCost": "Cost of goods",
+    "kpiCostHint": "Sales, minibar, waste, withdrawals",
+    "kpiShare": "Food cost",
+    "targetHint": "Target {pct}",
+    "noTarget": "No target set",
+    "kpiActual": "Incl. count differences",
+    "kpiActualHint": "{value} differences and corrections in the month",
+    "trendTitle": "The last six months",
+    "byCostCenter": "By cost center",
+    "editTargets": "Edit targets",
+    "colShare": "Actual",
+    "colTarget": "Target",
+    "noRevenue": "no revenue",
+    "total": "Total",
+    "byCategory": "Cost of goods by group",
+    "colOfCost": "Share",
+    "topTitle": "Most expensive articles sold",
+    "colQty": "Quantity",
+    "empty": "No movements in this month.",
+    "footnote": "Cost of goods at the moving average price when booked. Recipes count with their ingredients. Revenue and consumption go to the till's cost center, else to the group's. Count differences have no cost center."
+  },
+  "reorderPage": {
+    "title": "Reorder",
+    "subtitle": "Suggestions from stock, use, delivery time and open orders",
+    "toOrders": "To the orders",
+    "kpiLines": "Articles to order",
+    "kpiLinesHint": "of {n} watched articles",
+    "kpiOut": "Out of stock",
+    "kpiOutHint": "Stock 0 or below",
+    "kpiBelowMin": "Below min. stock",
+    "kpiBelowMinHint": "Stock under the minimum",
+    "kpiValue": "Order value",
+    "kpiValueHint": "with {n, plural, one {# supplier} other {# suppliers}}",
+    "allGood": "All covered. None of the {n} watched articles needs ordering.",
+    "noSupplier": "No supplier",
+    "noSupplierHint": "These articles have no supplier. Set one on the article to order.",
+    "supplierMeta": "Delivery {days, plural, one {# day} other {# days}} · {n, plural, one {# article} other {# articles}}",
+    "minOrder": "Min. order {value}",
+    "belowMinOrder": "The order value is under the minimum order of {value}.",
+    "createDraft": "Create draft order",
+    "created": "Draft order for {supplier} with {n, plural, one {# article} other {# articles}} created. You find it under Orders.",
+    "nothingToOrder": "No quantity to order.",
+    "colStatus": "Status",
+    "colStock": "Stock",
+    "colMin": "Min.",
+    "colOrdered": "Ordered",
+    "colDailyUse": "Avg. per day",
+    "colCover": "Lasts",
+    "colOrder": "Order",
+    "colValue": "Value",
+    "days": "{n} d",
+    "qtyAria": "Order quantity for {name}",
+    "inDraftHint": "{n} of it in a draft order",
+    "urgency": {
+      "OUT": "Out of stock",
+      "BELOW_MIN": "Below minimum",
+      "REORDER": "Reorder point reached"
+    },
+    "footnote": "Avg. per day from sales, minibar, waste and withdrawals of the last {days} days. Reorder point = min. stock + use during the delivery time. The order fills up to the optimal stock, or until the stock lasts {review} days beyond the delivery, at most up to the max. stock. Open orders and drafts already count. Drinks in bottles."
+  },
+  "plausibility": {
+    "LIQUID_ML": "{ml} looks like millilitres. This counts bottles: {ml} would be {bottles} bottles.",
+    "PRICE_UP": "Price {percent} % above the current purchase price ({ref}). Typo or new price list?",
+    "PRICE_DOWN": "Price {percent} % below the current purchase price ({ref}). Typo or special offer?",
+    "PRICE_ZERO": "No purchase price. This makes the stock value too low.",
+    "DAMAGED_GT_DELIVERED": "More damaged than delivered.",
+    "QTY_HIGH": "Much more than usual (otherwise up to about {typical}).",
+    "NEGATIVE_RESULT": "The stock would be negative afterwards ({after}).",
+    "LARGE_SHARE": "This books out {percent} % of the stock.",
+    "checkBeforeSave": "{n, plural, one {# hint} other {# hints}} on quantities or prices. Please check before saving."
   }
 }

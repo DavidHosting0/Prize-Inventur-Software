@@ -10,10 +10,12 @@ import { Badge, Button, Card, CardBody, CardHeader } from "@prize/ui";
 import { formatMoney } from "@/lib/money";
 import { FormSplitLayout } from "@/components/form-split-layout";
 import { InlineAlert } from "@/components/inline-alert";
+import { HotelLink } from "@/components/hotel-link";
 
 export default function OrdersPage() {
   const t = useTranslations("orders");
   const tn = useTranslations("nav");
+  const tp = useTranslations("stock");
   const { data: session } = useSession();
   const qc = useQueryClient();
   const currency = session?.user?.currency ?? "CHF";
@@ -28,45 +30,6 @@ export default function OrdersPage() {
     queryKey: ["po-suggestions"],
     queryFn: async () =>
       (await fetch("/api/v1/purchase-orders?suggestions=1")).json(),
-  });
-  const suppliers = useQuery({
-    queryKey: ["suppliers"],
-    queryFn: async () => (await fetch("/api/v1/suppliers")).json(),
-  });
-
-  const createFromSuggestions = useMutation({
-    mutationFn: async () => {
-      const list = suggestions.data?.suggestions ?? [];
-      if (!list.length) throw new Error("No suggestions");
-      const supplierId =
-        list.find((s: { supplierId: string | null }) => s.supplierId)?.supplierId ||
-        suppliers.data?.items?.[0]?.id;
-      if (!supplierId) throw new Error("No supplier");
-      const res = await fetch("/api/v1/purchase-orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          supplierId,
-          items: list.slice(0, 20).map(
-            (s: {
-              productId: string;
-              suggestedQty: number;
-              purchasePrice: number;
-            }) => ({
-              productId: s.productId,
-              quantityOrdered: s.suggestedQty,
-              unitPrice: s.purchasePrice,
-            })
-          ),
-        }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error);
-      return res.json();
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["purchase-orders"] });
-    },
-    onError: (e: Error) => setError(e.message),
   });
 
   const submitMutation = useMutation({
@@ -96,15 +59,13 @@ export default function OrdersPage() {
           <Card>
             <CardHeader>
               <div className="text-sm font-semibold">{t("suggestions")}</div>
-              <Button
-                size="sm"
-                variant="success"
-                disabled={createFromSuggestions.isPending}
-                onClick={() => createFromSuggestions.mutate()}
+              <HotelLink
+                href="/reorder"
+                className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--primary)] px-3 text-[12.5px] font-semibold text-white hover:opacity-90"
               >
                 <Plus className="h-4 w-4" />
                 {t("createFromSuggestions")}
-              </Button>
+              </HotelLink>
             </CardHeader>
             <CardBody className="space-y-2">
               {(suggestions.data?.suggestions ?? []).map(
@@ -115,6 +76,7 @@ export default function OrdersPage() {
                   minStock: number;
                   suggestedQty: number;
                   purchasePrice: number;
+                  unit?: string;
                 }) => (
                   <div
                     key={s.productId}
@@ -124,6 +86,7 @@ export default function OrdersPage() {
                       <div className="font-medium">{s.name}</div>
                       <div className="text-xs text-[var(--text-dim)]">
                         {t("stock")}: {s.currentStock} / min {s.minStock}
+                        {s.unit ? ` ${tp(`unitShort.${s.unit}`)}` : ""}
                       </div>
                     </div>
                     <div className="text-right">
