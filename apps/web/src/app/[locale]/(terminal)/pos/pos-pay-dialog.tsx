@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Banknote, Check, CreditCard, NotebookPen, Receipt, Smartphone, WalletCards, X } from "lucide-react";
+import { Banknote, Check, CreditCard, Delete, NotebookPen, Receipt, Smartphone, WalletCards, X } from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { cashChange, parseAmount, quickCashAmounts } from "@/lib/pos-cart";
 
@@ -34,7 +34,18 @@ export function methodLabel(t: (key: string) => string, method: string | undefin
   return cardBrand ? `${t(key)} · ${cardBrand}` : t(key);
 }
 
-function Modal({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
+function Modal({
+  children,
+  onClose,
+  label,
+  size,
+}: {
+  children: ReactNode;
+  onClose: () => void;
+  label: string;
+  /** The pay dialog is wider; with the cash keypad wider still. */
+  size?: "pay" | "cash";
+}) {
   return (
     <div
       className="pos-modal-backdrop"
@@ -45,7 +56,9 @@ function Modal({ children, onClose, label }: { children: ReactNode; onClose: () 
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="pos-modal">{children}</div>
+      <div className="pos-modal" data-size={size}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -53,6 +66,7 @@ function Modal({ children, onClose, label }: { children: ReactNode; onClose: () 
 export function PayDialog({
   method,
   total,
+  discountNote,
   currency,
   locale,
   cardBrands,
@@ -64,6 +78,8 @@ export function PayDialog({
 }: {
   method: PayMethod;
   total: number;
+  /** "incl. discount CLUB −10 % (CHF 4.15)" under the amount, when there is one. */
+  discountNote?: string | null;
   cardBrands: string[];
   currency: string;
   locale: string;
@@ -143,18 +159,36 @@ export function PayDialog({
     });
   }
 
+  /** On-screen keypad for the cash amount (tablets have no keyboard). */
+  function press(key: string) {
+    setGiven((prev) => {
+      if (key === "del") return prev.slice(0, -1);
+      if (key === ".") return prev.includes(".") || prev.includes(",") ? prev : `${prev || "0"}.`;
+      const [, decimals] = prev.replace(",", ".").split(".");
+      if (decimals != null && decimals.length >= 2) return prev;
+      return prev.length >= 8 ? prev : prev + key;
+    });
+  }
+
+  const isCash = method === "CASH";
+  const confirmLabel = busy
+    ? t("paying")
+    : needsBrand
+      ? t("chooseCardBrand")
+      : t(method === "CARD" || method === "TWINT" || method === "CARD_OFFLINE" ? "confirmPaid" : "completePayment");
+
   return (
-    <Modal onClose={onCancel} label={t("choosePayment")}>
+    <Modal onClose={onCancel} label={t("choosePayment")} size={isCash ? "cash" : "pay"}>
       <form onSubmit={submit}>
         <div className="pos-modal-head">
-          <h2 className="text-[16px] font-semibold text-[var(--text)]">{t("choosePayment")}</h2>
+          <h2 className="text-[21px] font-bold text-[var(--text)]">{t("choosePayment")}</h2>
           <button type="button" className="pos-icon-btn" onClick={onCancel} aria-label={t("close")}>
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="px-5 pt-4">
-          <div className="pos-segment" role="tablist">
+        <div className="pos-pay-tabs">
+          <div className="pos-segment" role="tablist" aria-label={t("choosePayment")}>
             {PAY_METHODS.map(({ method: m, icon: Icon, key }) => (
               <button
                 key={m}
@@ -165,133 +199,137 @@ export function PayDialog({
                 onClick={() => onMethod(m)}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                {t(key)}
+                <span className="truncate">{t(key)}</span>
               </button>
             ))}
           </div>
+        </div>
 
-          <div className="mt-5 text-[12px] font-medium text-[var(--text-muted)]">{t("totalDue")}</div>
-          <div className="pos-due">{money(total)}</div>
+        <div className="pos-pay-body">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-[var(--text-muted)]">{t("totalDue")}</div>
+            <div className="pos-due">{money(total)}</div>
+            {discountNote ? <div className="pos-due-note">{discountNote}</div> : null}
 
-          {method === "CASH" ? (
-            <div className="mt-4 space-y-3">
-              <label className="block">
-                <span className="pos-field-label">{t("cashGiven")}</span>
-                <input
-                  ref={inputRef}
-                  className="pos-input pos-input-lg"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder={money(total)}
-                  value={given}
-                  onChange={(e) => setGiven(e.target.value)}
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="pos-quick" onClick={() => setGiven(total.toFixed(2))}>
-                  {t("exactAmount")}
-                </button>
-                {quickCashAmounts(total).map((v) => (
-                  <button key={v} type="button" className="pos-quick" onClick={() => setGiven(v.toFixed(2))}>
-                    {money(v)}
+            {isCash ? (
+              <div className="mt-5 space-y-3">
+                <label className="block">
+                  <span className="pos-field-label">{t("cashGiven")}</span>
+                  <input
+                    ref={inputRef}
+                    className="pos-input pos-input-lg"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder={money(total)}
+                    value={given}
+                    onChange={(e) => setGiven(e.target.value)}
+                  />
+                </label>
+                <div className="pos-quick-row">
+                  <button type="button" className="pos-quick" data-on={givenAmount === total} onClick={() => setGiven(total.toFixed(2))}>
+                    {t("exactAmount")}
                   </button>
-                ))}
-              </div>
-              <div className="pos-change" data-short={short}>
-                <span>{short ? t("cashMissing") : t("change")}</span>
-                <strong>{money(change == null ? 0 : Math.abs(change))}</strong>
-              </div>
-            </div>
-          ) : null}
-
-          {method === "CARD" || method === "TWINT" ? (
-            <div className="mt-4 space-y-3">
-              <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
-                {t(method === "CARD" ? "cardHint" : "twintHint")}
-              </p>
-              <label className="block">
-                <span className="pos-field-label">{t("terminalReference")}</span>
-                <input
-                  className="pos-input"
-                  autoComplete="off"
-                  value={reference}
-                  onChange={(e) => setReference(e.target.value)}
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {method === "CARD_OFFLINE" ? (
-            <div className="mt-4 space-y-3">
-              <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">{t("cardOfflineHint")}</p>
-              <div>
-                <span className="pos-field-label">{t("cardBrand")}</span>
-                <div
-                  ref={brandsRef}
-                  tabIndex={-1}
-                  role="radiogroup"
-                  aria-label={t("cardBrand")}
-                  className="pos-brand-grid grid grid-cols-3 gap-2 mobile:grid-cols-2"
-                >
-                  {cardBrands.map((b, i) => (
-                    <button
-                      key={b}
-                      type="button"
-                      role="radio"
-                      aria-checked={brand === b}
-                      data-active={brand === b}
-                      className="pos-brand"
-                      onClick={() => pickBrand(b)}
-                    >
-                      {i < 9 ? <kbd className="pos-kbd mobile:hidden">{i + 1}</kbd> : null}
-                      <span className="min-w-0 break-words">{b}</span>
+                  {quickCashAmounts(total).map((v) => (
+                    <button key={v} type="button" className="pos-quick" data-on={givenAmount === v} onClick={() => setGiven(v.toFixed(2))}>
+                      {money(v)}
                     </button>
                   ))}
                 </div>
+                <div className="pos-change" data-short={short} data-empty={change == null}>
+                  <span>{short ? t("cashMissing") : t("change")}</span>
+                  <strong>{money(change == null ? 0 : Math.abs(change))}</strong>
+                </div>
               </div>
-              <label className="block">
-                <span className="pos-field-label">{t("cardOfflineReference")}</span>
-                <input
-                  className="pos-input"
-                  autoComplete="off"
-                  value={reference}
-                  onChange={(e) => setReference(e.target.value)}
-                />
-              </label>
+            ) : null}
+
+            {method === "CARD" || method === "TWINT" ? (
+              <div className="mt-5 space-y-3">
+                <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">
+                  {t(method === "CARD" ? "cardHint" : "twintHint")}
+                </p>
+                <label className="block">
+                  <span className="pos-field-label">{t("terminalReference")}</span>
+                  <input className="pos-input" autoComplete="off" value={reference} onChange={(e) => setReference(e.target.value)} />
+                </label>
+              </div>
+            ) : null}
+
+            {method === "CARD_OFFLINE" ? (
+              <div className="mt-5 space-y-3">
+                <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">{t("cardOfflineHint")}</p>
+                <div>
+                  <span className="pos-field-label">{t("cardBrand")}</span>
+                  <div
+                    ref={brandsRef}
+                    tabIndex={-1}
+                    role="radiogroup"
+                    aria-label={t("cardBrand")}
+                    className="pos-brand-grid grid grid-cols-3 gap-2 mobile:grid-cols-2"
+                  >
+                    {cardBrands.map((b, i) => (
+                      <button
+                        key={b}
+                        type="button"
+                        role="radio"
+                        aria-checked={brand === b}
+                        data-active={brand === b}
+                        className="pos-brand"
+                        onClick={() => pickBrand(b)}
+                      >
+                        {i < 9 ? <kbd className="pos-kbd mobile:hidden">{i + 1}</kbd> : null}
+                        <span className="min-w-0 break-words">{b}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="block">
+                  <span className="pos-field-label">{t("cardOfflineReference")}</span>
+                  <input className="pos-input" autoComplete="off" value={reference} onChange={(e) => setReference(e.target.value)} />
+                </label>
+              </div>
+            ) : null}
+
+            {method === "OFFLINE" ? (
+              <div className="mt-5 space-y-3">
+                <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">{t("offlineHint")}</p>
+                <label className="block">
+                  <span className="pos-field-label">{t("offlineNote")}</span>
+                  <input ref={inputRef} className="pos-input" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />
+                </label>
+              </div>
+            ) : null}
+
+            {error ? <div className="pos-alert mt-4">{error}</div> : null}
+          </div>
+
+          {isCash ? (
+            <div className="pos-pad" aria-label={t("keypad")} role="group">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className="pos-pad-key"
+                  aria-label={k === "del" ? t("keypadDelete") : k === "." ? t("keypadDecimal") : k}
+                  // Keep the focus in the amount field, so Enter still confirms.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => press(k)}
+                >
+                  {k === "del" ? <Delete className="h-5 w-5" /> : k}
+                </button>
+              ))}
             </div>
           ) : null}
-
-          {method === "OFFLINE" ? (
-            <div className="mt-4 space-y-3">
-              <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">{t("offlineHint")}</p>
-              <label className="block">
-                <span className="pos-field-label">{t("offlineNote")}</span>
-                <input
-                  ref={inputRef}
-                  className="pos-input"
-                  autoComplete="off"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {error ? <div className="pos-alert mt-4">{error}</div> : null}
         </div>
 
-        <div className="px-5 pb-5 pt-5">
-          <button
-            ref={confirmRef}
-            type="submit"
-            className="pos-btn pos-btn-primary h-14 w-full text-[15px]"
-            disabled={busy || short || needsBrand}
-          >
-            {busy
-              ? t("paying")
-              : needsBrand
-                ? t("chooseCardBrand")
-                : t(method === "CARD" || method === "TWINT" || method === "CARD_OFFLINE" ? "confirmPaid" : "completePayment")}
+        <div className="pos-pay-actions">
+          <button type="button" className="pos-btn pos-btn-secondary h-[58px] px-6 text-[15.5px]" onClick={onCancel}>
+            {t("cancelPick")}
+          </button>
+          <button ref={confirmRef} type="submit" className="pos-pay-confirm" disabled={busy || short || needsBrand}>
+            <Check className="h-5 w-5 shrink-0" />
+            <span className="whitespace-nowrap">{confirmLabel}</span>
+            <span className="flex-1" />
+            <span className="tabular-nums">{money(total)}</span>
             {!busy && !needsBrand ? <kbd className="pos-kbd pos-kbd-on-primary">↵</kbd> : null}
           </button>
         </div>

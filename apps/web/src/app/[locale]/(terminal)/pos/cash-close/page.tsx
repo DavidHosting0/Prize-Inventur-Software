@@ -140,7 +140,7 @@ export default function CashClosePage() {
   const opened = data?.session ? new Date(data.session.openedAt) : null;
 
   return (
-    <PosTerminalShell title={t("title")}>
+    <PosTerminalShell title={t("title")} current="close">
       <div className="pos-page">
         <div className="pos-page-inner max-w-[1040px]">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-3">

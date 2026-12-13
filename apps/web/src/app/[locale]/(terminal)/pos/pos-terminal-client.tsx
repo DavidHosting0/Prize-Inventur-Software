@@ -6,9 +6,12 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ClipboardList,
   Gift,
+  History,
+  Keyboard,
   Minus,
   Plus,
   ScanBarcode,
@@ -17,10 +20,11 @@ import {
   Star,
   Tag,
   Trash2,
+  TrendingUp,
   X,
 } from "lucide-react";
 import type { VoucherCode } from "@prize/types";
-import { PosTerminalShell } from "@/components/pos-terminal-shell";
+import { PosRailButton, PosTerminalShell } from "@/components/pos-terminal-shell";
 import { HardwareBarcodeInput } from "@/components/barcode";
 import { HotelLink } from "@/components/hotel-link";
 import { formatMoney, toNumber } from "@/lib/money";
@@ -36,15 +40,16 @@ import {
   type CartDiscount,
   type CartLine,
 } from "@/lib/pos-cart";
-import { PAY_METHODS, PaidOverlay, PayDialog, type PaidInfo, type PayMethod } from "./pos-pay-dialog";
 import {
-  ParkButton,
-  ParkedMenu,
-  SalesButton,
-  SalesDrawer,
-  useParkedOrders,
-  type ParkedOrder,
-} from "./pos-side-panels";
+  PAY_METHODS,
+  PaidOverlay,
+  PayDialog,
+  methodLabel,
+  type PaidInfo,
+  type PayMethod,
+} from "./pos-pay-dialog";
+import { ParkButton, ParkedMenu, SalesDrawer, useParkedOrders, type ParkedOrder } from "./pos-side-panels";
+import { PosShortcutsDialog } from "./pos-shortcuts";
 
 type PosTerminalClientProps = {
   bootstrap: PosBootstrap;
@@ -52,10 +57,26 @@ type PosTerminalClientProps = {
   hotelLocale: string;
 };
 
-/** "fav", "all" or a POS category id. */
+/** "fav", "top", "all" or a POS category id. */
 type CatalogView = string;
 
+/** The sale just booked without a dialog: shown as a toast that can be undone. */
+type Booked = {
+  saleId: string;
+  transactionNo: string;
+  total: number;
+  method: PayMethod;
+  cardBrand: string | null;
+  count: number;
+  lines: CartLine[];
+  discount: CartDiscount;
+  freeReason: string;
+};
+
 const LOW_STOCK = 5;
+const TOP_LIMIT = 12;
+/** How long "Undo" stays on screen after a sale. */
+const UNDO_MS = 10_000;
 
 export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTerminalClientProps) {
   const t = useTranslations("pos");
@@ -65,6 +86,10 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
   const qc = useQueryClient();
   const { data: session } = useSession();
   const slug = session?.user?.hotelSlug ?? undefined;
+  const canRefund =
+    session?.user?.roleCode === "ADMIN" ||
+    session?.user?.roleCode === "GROUP_ADMIN" ||
+    (session?.user?.permissions ?? []).includes("pos.refund");
   const locale = hotelLocale;
   const { canDiscount, canCreateProduct } = bootstrap.permissions;
   const money = useCallback((n: number | string) => formatMoney(n, currency, locale), [currency, locale]);
@@ -84,12 +109,18 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
   const [reasonOpen, setReasonOpen] = useState(false);
   const [customReason, setCustomReason] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
   const [payMethod, setPayMethod] = useState<PayMethod | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [paid, setPaid] = useState<PaidInfo | null>(null);
+  const [booked, setBooked] = useState<Booked | null>(null);
   const [salesOpen, setSalesOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [openLine, setOpenLine] = useState<string | null>(null);
+  /** The cart line that just changed: it lights up briefly, the totals bump. */
+  const [flash, setFlash] = useState<{ id: string; n: number } | null>(null);
   const [recipeGuide, setRecipeGuide] = useState<{ name: string; instructions: string } | null>(null);
   const [tileMenu, setTileMenu] = useState<{
     productId: string;
@@ -155,6 +186,14 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     return m;
   }, [products]);
   const favoriteCount = products.filter((p) => p.isFavorite).length;
+  const popular = useMemo(
+    () =>
+      products
+        .filter((p) => p.soldToday > 0)
+        .sort((a, b) => b.soldToday - a.soldToday || a.name.localeCompare(b.name))
+        .slice(0, TOP_LIMIT),
+    [products]
+  );
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -168,19 +207,32 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
       );
     }
     if (view === "fav") return products.filter((p) => p.isFavorite);
+    if (view === "top") return popular;
     if (view === "all") return products;
     return products.filter((p) => p.categoryId === view);
-  }, [products, q, view]);
+  }, [products, popular, q, view]);
+  const ranked = view === "top" && !q.trim();
+
+  // A tab that empties (last favorite removed, nothing sold yet) falls back to "all".
+  useEffect(() => {
+    if ((view === "fav" && favoriteCount === 0) || (view === "top" && popular.length === 0)) setView("all");
+  }, [view, favoriteCount, popular.length]);
 
   useEffect(() => setFocusIdx(0), [view, q]);
 
   const qtyInCart = useMemo(() => new Map(cart.map((l) => [l.posArticleId, l.quantity])), [cart]);
+  const productById = useMemo(() => new Map(products.map((p) => [p.posArticleId, p])), [products]);
 
   // ── Cart ─────────────────────────────────────────────────────────────────
   const totals = useMemo(() => cartTotals(cart, discount), [cart, discount]);
   const shortfalls = useMemo(() => stockShortfalls(cart), [cart]);
   const hasFree = cart.some((l) => l.isComplimentary);
   const lineDiscounted = totals.factor < 1 - 1e-9;
+  const bump = flash ? (flash.n % 2 ? "pos-bump-a" : "pos-bump-b") : "";
+
+  function lightUp(id: string) {
+    setFlash((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+  }
 
   function resetSale() {
     setCart([]);
@@ -191,6 +243,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     setFreeReason("");
     setReasonOpen(false);
     setCustomReason(false);
+    setOpenLine(null);
     setError(null);
   }
 
@@ -200,6 +253,9 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
 
   function addProduct(p: { id: string; posArticleId?: string; name: string; salePrice: string; vatRate?: string; isActive: boolean }) {
     setPaid(null);
+    // A new article starts the next sale: the last one can no longer be undone here.
+    setBooked(null);
+    setNotice(null);
     const id = p.posArticleId ?? p.id;
     const known = products.find((x) => x.posArticleId === id);
     if (!p.isActive) {
@@ -233,6 +289,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
         },
       ];
     });
+    lightUp(id);
     setError(null);
   }
 
@@ -250,10 +307,12 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
       removeLine(id);
       return;
     }
+    if (next > line.quantity) lightUp(id);
     setCart((prev) => prev.map((l) => (l.posArticleId === id ? { ...l, quantity: next } : l)));
   }
 
   function removeLine(id: string) {
+    if (openLine === id) setOpenLine(null);
     setCart((prev) => {
       const next = prev.filter((l) => l.posArticleId !== id);
       if (!next.some((l) => l.isComplimentary)) {
@@ -275,6 +334,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     if (next.some((l) => l.isComplimentary)) {
       // Free articles and an order discount do not mix (same rule as before).
       setDiscount({ kind: "none" });
+      setDiscountOpen(false);
       setManualPercent("");
       setManualAmount("");
       if (!freeReason.trim()) setReasonOpen(true);
@@ -297,13 +357,12 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
 
   function applyVoucher(code: VoucherCode, percent: number) {
     if (!canDiscount) return setError(t("discountForbidden"));
-    const same = discount.kind === "voucher" && discount.code === code;
-    setDiscount(same ? { kind: "none" } : { kind: "voucher", code, percent });
+    setDiscount({ kind: "voucher", code, percent });
     setManualPercent("");
     setManualAmount("");
     setError(null);
-    // The chosen voucher shows as a badge; the panel makes room for the lines again.
-    if (!same) setDiscountOpen(false);
+    // The chosen voucher shows as a chip; the picker closes again.
+    setDiscountOpen(false);
   }
 
   function applyManualPercent() {
@@ -322,11 +381,18 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     if (amount > 0) setDiscountOpen(false);
   }
 
+  function clearDiscount() {
+    setDiscount({ kind: "none" });
+    setManualPercent("");
+    setManualAmount("");
+    setDiscountOpen(false);
+  }
+
   const discountLabel =
     discount.kind === "voucher"
-      ? `${bootstrap.vouchers.find((v) => v.code === discount.code)?.name ?? discount.code} −${discount.percent}%`
+      ? `${bootstrap.vouchers.find((v) => v.code === discount.code)?.name ?? discount.code} −${discount.percent} %`
       : discount.kind === "manual_percent"
-        ? `−${discount.percent}%`
+        ? `−${discount.percent} %`
         : discount.kind === "manual_amount"
           ? `−${money(discount.amount)}`
           : null;
@@ -436,6 +502,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     setDiscount(order.discount ?? { kind: "none" });
     setFreeReason(order.freeReason ?? "");
     setPaid(null);
+    setBooked(null);
     setError(
       order.lines.some((l) => !byId.has(l.posArticleId)) ? t("errors.parkedArticleGone") : null
     );
@@ -485,9 +552,12 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
       reference: string | null;
       note: string | null;
       cardBrand: string | null;
+      snapshot: { lines: CartLine[]; discount: CartDiscount; freeReason: string };
     }) => {
+      const { lines, discount: d, freeReason: reason } = v.snapshot;
+      const free = lines.some((l) => l.isComplimentary);
       const body: Record<string, unknown> = {
-        items: cart.map((l) => ({
+        items: lines.map((l) => ({
           posArticleId: l.posArticleId,
           quantity: l.quantity,
           unitPrice: l.unitPrice,
@@ -495,20 +565,20 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
           discountPercent: l.isComplimentary ? 100 : undefined,
         })),
       };
-      if (discount.kind === "voucher") {
-        body.voucherCode = discount.code;
-        body.discountPercent = discount.percent;
-        body.discountType = `VOUCHER_${discount.code}`;
-      } else if (discount.kind === "manual_percent") {
-        body.discountPercent = discount.percent;
+      if (d.kind === "voucher") {
+        body.voucherCode = d.code;
+        body.discountPercent = d.percent;
+        body.discountType = `VOUCHER_${d.code}`;
+      } else if (d.kind === "manual_percent") {
+        body.discountPercent = d.percent;
         body.discountType = "MANUAL";
-      } else if (discount.kind === "manual_amount") {
-        body.discountAmount = discount.amount;
+      } else if (d.kind === "manual_amount") {
+        body.discountAmount = d.amount;
         body.discountType = "MANUAL";
       }
-      if (hasFree) {
-        body.discountType = discount.kind === "none" ? "FREE_ITEM" : (body.discountType ?? "FREE_ITEM");
-        body.discountReason = freeReason.trim();
+      if (free) {
+        body.discountType = d.kind === "none" ? "FREE_ITEM" : (body.discountType ?? "FREE_ITEM");
+        body.discountReason = reason.trim();
       }
 
       const createRes = await fetch("/api/v1/sales", {
@@ -544,22 +614,33 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
         }
         throw new Error(saleError(failure));
       }
-      return { sale: await payRes.json(), given: v.given, method: v.method, cardBrand: v.cardBrand };
+      return { sale: await payRes.json(), given: v.given, method: v.method, cardBrand: v.cardBrand, snapshot: v.snapshot };
     },
-    onSuccess: ({ sale, given, method, cardBrand }) => {
+    onSuccess: ({ sale, given, method, cardBrand, snapshot }) => {
       const total = Number(sale.total);
-      setPaid({
-        saleId: sale.id,
-        transactionNo: sale.transactionNo,
-        total,
-        method,
-        cardBrand: method === "CARD_OFFLINE" ? cardBrand : null,
-        change: method === "CASH" && given != null ? roundMoney(given - total) : null,
-      });
+      const change = method === "CASH" && given != null ? roundMoney(given - total) : null;
+      const brand = method === "CARD_OFFLINE" ? cardBrand : null;
+      if (change != null && change > 0) {
+        // Change to hand back: the big dialog stays, so nobody misses the amount.
+        setPaid({ saleId: sale.id, transactionNo: sale.transactionNo, total, method, cardBrand: brand, change });
+      } else {
+        setBooked({
+          saleId: sale.id,
+          transactionNo: sale.transactionNo,
+          total,
+          method,
+          cardBrand: brand,
+          count: snapshot.lines.reduce((n, l) => n + l.quantity, 0),
+          ...snapshot,
+        });
+      }
       setPayMethod(null);
       resetSale();
       setCartOpen(false);
+      setNotice(null);
+      focusBarcode();
       qc.invalidateQueries({ queryKey: ["pos-sales"] });
+      qc.invalidateQueries({ queryKey: ["cash-session"] });
       qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
       qc.invalidateQueries({ queryKey: ["stock"] });
       router.refresh();
@@ -570,12 +651,51 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     },
   });
 
+  // The undo toast leaves on its own after a few seconds.
+  useEffect(() => {
+    if (!booked) return;
+    const id = window.setTimeout(() => setBooked(null), UNDO_MS);
+    return () => window.clearTimeout(id);
+  }, [booked]);
+
+  /** Undo = refund the sale just booked (stock comes back) and reopen its order. */
+  const undoMutation = useMutation({
+    mutationFn: async (b: Booked) => {
+      const res = await fetch(`/api/v1/sales/${b.saleId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "refund", reason: t("undoReason") }),
+      });
+      if (!res.ok) throw new Error(saleError(await res.json().catch(() => null)));
+      return b;
+    },
+    onSuccess: (b) => {
+      setBooked(null);
+      setPaid(null);
+      const byId = new Map(products.map((p) => [p.posArticleId, p]));
+      setCart(b.lines.map((l) => ({ ...l, available: byId.get(l.posArticleId)?.available ?? l.available })));
+      setDiscount(b.discount);
+      setFreeReason(b.freeReason);
+      setError(null);
+      setNotice(b.method === "CASH" ? t("undoDone") : t("undoTerminalHint"));
+      focusBarcode();
+      qc.invalidateQueries({ queryKey: ["pos-sales"] });
+      qc.invalidateQueries({ queryKey: ["cash-session"] });
+      qc.invalidateQueries({ queryKey: ["stock"] });
+      router.refresh();
+    },
+    onError: (e: Error) => {
+      setBooked(null);
+      setError(t("undoFailed", { error: e.message }));
+    },
+  });
+
   // ── Keyboard ─────────────────────────────────────────────────────────────
   const openPayRef = useRef(openPay);
   openPayRef.current = openPay;
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (payMethod || paid || recipeGuide || salesOpen) return;
+      if (payMethod || paid || recipeGuide || salesOpen || helpOpen) return;
       // F keys type nothing, so they work even while the scanner field has focus.
       const fkeys: Record<string, PayMethod> = {
         F4: "CASH",
@@ -584,6 +704,19 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
         F7: "CARD_OFFLINE",
         F8: "OFFLINE",
       };
+      if (e.key === "?") {
+        // Barcodes never contain "?", so it opens the help from the scanner field, too;
+        // only the search field and other text fields keep it.
+        const el = e.target as HTMLElement | null;
+        const typing =
+          el instanceof HTMLTextAreaElement ||
+          (el instanceof HTMLInputElement && !el.hasAttribute("data-pos-barcode"));
+        if (!typing) {
+          e.preventDefault();
+          setHelpOpen(true);
+        }
+        return;
+      }
       if (e.key === "F2") {
         e.preventDefault();
         focusBarcode();
@@ -605,7 +738,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [payMethod, paid, recipeGuide, salesOpen, tileMenu, q, focusBarcode]);
+  }, [payMethod, paid, recipeGuide, salesOpen, helpOpen, tileMenu, q, focusBarcode]);
 
   function onGridKey(e: React.KeyboardEvent) {
     const max = shown.length - 1;
@@ -626,31 +759,88 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
+  const [cashMethod, ...otherMethods] = PAY_METHODS;
+  const CashIcon = cashMethod!.icon;
+  const payDisabled = cart.length === 0 || payMutation.isPending;
   const payButtons = (
-    // Bar, Karte, TWINT in the first row; Karte offline and Verrechnen below.
-    <div className="grid grid-cols-6 gap-2">
-      {PAY_METHODS.map(({ method, icon: Icon, key, hotkey }, i) => (
-        <button
-          key={method}
-          type="button"
-          className={`${method === "CASH" ? "pos-pay pos-pay-main" : "pos-pay"} ${i < 3 ? "col-span-2" : "col-span-3"}`}
-          disabled={cart.length === 0 || payMutation.isPending}
-          onClick={() => openPay(method)}
-        >
-          <Icon className="h-[18px] w-[18px] shrink-0" />
-          <span>{t(key)}</span>
-          {hotkey ? <kbd className="pos-kbd">{hotkey}</kbd> : null}
-        </button>
-      ))}
+    <div className="pos-pay-buttons">
+      <button type="button" className="pos-pay pos-pay-main" disabled={payDisabled} onClick={() => openPay("CASH")}>
+        <CashIcon className="h-5 w-5 shrink-0" />
+        <span>{t(cashMethod!.key)}</span>
+        <span className="flex-1" />
+        <span className="tabular-nums">{money(totals.total)}</span>
+        <kbd className="pos-kbd pos-kbd-on-primary">{cashMethod!.hotkey}</kbd>
+      </button>
+      <div className="pos-pay-grid">
+        {otherMethods.map(({ method, icon: Icon, key, hotkey }) => (
+          <button key={method} type="button" className="pos-pay" disabled={payDisabled} onClick={() => openPay(method)}>
+            <Icon className="h-[18px] w-[18px] shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-left">{t(key)}</span>
+            {hotkey ? <kbd className="pos-kbd">{hotkey}</kbd> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  const toolbar = (
+    <div className="pos-toolbar">
+      <label className="pos-field pos-field-search">
+        <Search className="h-[18px] w-[18px] shrink-0" />
+        <input
+          ref={searchRef}
+          aria-label={t("searchProducts")}
+          placeholder={t("searchProducts")}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {q ? (
+          <button
+            type="button"
+            className="pos-field-clear"
+            onClick={() => {
+              setQ("");
+              searchRef.current?.focus();
+            }}
+            aria-label={t("clearSearch")}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
+      </label>
+      <label className="pos-field pos-field-scan">
+        <ScanBarcode className="h-[18px] w-[18px] shrink-0" />
+        <HardwareBarcodeInput
+          className="h-full rounded-none border-0 bg-transparent px-0 font-mono text-[14px] focus:border-0 focus:ring-0"
+          placeholder={t("scanBarcode")}
+          dataName="pos-barcode"
+          autoFocus
+          onScan={lookupBarcode}
+        />
+        <kbd className="pos-kbd">F2</kbd>
+      </label>
+      <button
+        type="button"
+        className="pos-field pos-field-icon"
+        onClick={() => setHelpOpen(true)}
+        aria-label={t("shortcuts")}
+        title={`${t("shortcuts")} · ?`}
+      >
+        <Keyboard className="h-[18px] w-[18px]" />
+      </button>
     </div>
   );
 
   return (
     <PosTerminalShell
-      title={t("terminalTitle")}
-      actions={
+      toolbar={toolbar}
+      rail={
         <>
-          <SalesButton onClick={() => setSalesOpen(true)} />
+          <PosRailButton
+            icon={<History className="h-5 w-5" />}
+            label={t("railSales")}
+            onClick={() => setSalesOpen(true)}
+          />
           <ParkedMenu
             orders={parked.orders}
             currency={currency}
@@ -663,49 +853,44 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
     >
       <div className="pos-layout">
         {/* ── Catalog ── */}
-        <section className="pos-catalog">
-          <div className="flex gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-dim)]" />
-              <input
-                ref={searchRef}
-                className="pos-input pl-9"
-                placeholder={t("searchProducts")}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-              {q ? (
-                <button
-                  type="button"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[var(--text-dim)] hover:bg-[var(--neutral-muted)]"
-                  onClick={() => setQ("")}
-                  aria-label={t("clearSearch")}
-                >
-                  <X className="h-4 w-4" />
+        <section className="pos-catalog" aria-label={t("articles")}>
+          <div className="pos-orders" role="tablist" aria-label={t("order")}>
+            <button type="button" role="tab" aria-selected="true" className="pos-order-tab" data-active>
+              <span className="pos-order-dot" aria-hidden />
+              {t("order")}
+              <span className="pos-order-count">{t("articleCount", { count: totals.count })}</span>
+            </button>
+            {parked.orders.map((o) => {
+              const count = o.lines.reduce((n, l) => n + l.quantity, 0);
+              return (
+                <button key={o.id} type="button" role="tab" aria-selected="false" className="pos-order-tab" onClick={() => resumeParked(o)}>
+                  <span className="max-w-[160px] truncate">{o.label}</span>
+                  <span className="pos-order-count">{t("articleCount", { count })}</span>
                 </button>
-              ) : null}
-            </div>
-            <div className="relative w-[230px] shrink-0 mobile:w-[44%]">
-              <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 z-[1] h-4 w-4 -translate-y-1/2 text-[var(--text-dim)]" />
-              <HardwareBarcodeInput
-                className="pos-input pl-9 font-mono"
-                placeholder={t("scanBarcode")}
-                dataName="pos-barcode"
-                autoFocus
-                onScan={lookupBarcode}
-              />
-            </div>
+              );
+            })}
+            <button type="button" className="pos-order-new" disabled={cart.length === 0} onClick={() => parkCurrent("")}>
+              <Plus className="h-4 w-4" />
+              {t("newOrder")}
+            </button>
           </div>
 
-          <div className="pos-cats" role="tablist">
+          <div className="pos-cats" role="tablist" aria-label={t("categoryTabs")}>
             {favoriteCount > 0 ? (
-              <button type="button" role="tab" className="pos-cat" data-active={!q && view === "fav"} onClick={() => setView("fav")}>
+              <button type="button" role="tab" aria-selected={!q && view === "fav"} className="pos-cat" data-active={!q && view === "fav"} onClick={() => setView("fav")}>
                 <Star className="h-3.5 w-3.5 shrink-0" />
                 {t("favorites")}
                 <span className="pos-cat-count">{favoriteCount}</span>
               </button>
             ) : null}
-            <button type="button" role="tab" className="pos-cat" data-active={!q && view === "all"} onClick={() => setView("all")}>
+            {popular.length > 0 ? (
+              <button type="button" role="tab" aria-selected={!q && view === "top"} className="pos-cat" data-active={!q && view === "top"} onClick={() => setView("top")}>
+                <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+                {t("popularToday")}
+                <span className="pos-cat-count">{popular.length}</span>
+              </button>
+            ) : null}
+            <button type="button" role="tab" aria-selected={!q && view === "all"} className="pos-cat" data-active={!q && view === "all"} onClick={() => setView("all")}>
               {t("all")}
               <span className="pos-cat-count">{products.length}</span>
             </button>
@@ -714,6 +899,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
                 key={c.id}
                 type="button"
                 role="tab"
+                aria-selected={!q && view === c.id}
                 className="pos-cat"
                 data-active={!q && view === c.id}
                 onClick={() => setView(c.id)}
@@ -732,7 +918,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
               </span>
               <button
                 type="button"
-                className="pos-btn pos-btn-secondary h-8 px-2.5 text-[12.5px]"
+                className="pos-btn pos-btn-secondary h-9 px-3 text-[13px]"
                 onClick={() => {
                   setQ(unknownBarcode);
                   setUnknownBarcode(null);
@@ -744,7 +930,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
               {canCreateProduct ? (
                 <HotelLink
                   href={productCreateUrl({ barcode: unknownBarcode, returnTo: "/pos" })}
-                  className="pos-btn pos-btn-secondary h-8 px-2.5 text-[12.5px]"
+                  className="pos-btn pos-btn-secondary h-9 px-3 text-[13px]"
                 >
                   {tb("createProduct")}
                 </HotelLink>
@@ -772,14 +958,13 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
                   const inCart = qtyInCart.get(p.posArticleId) ?? 0;
                   const out = p.available != null && p.available <= 0;
                   return (
-                    <div key={p.id} className="relative min-w-0">
+                    <div key={p.id} className="pos-tile" data-active={idx === focusIdx} data-out={out} data-in-cart={inCart > 0}>
                       <button
                         type="button"
                         role="option"
-                        className="pos-tile"
+                        className="pos-tile-main"
+                        aria-label={p.name}
                         data-kbd-index={idx}
-                        data-active={idx === focusIdx}
-                        data-out={out}
                         aria-selected={idx === focusIdx}
                         tabIndex={idx === focusIdx ? 0 : -1}
                         onFocus={() => setFocusIdx(idx)}
@@ -815,32 +1000,72 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
                         }}
                       >
                         <span className="pos-tile-media">
-                          {p.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={p.imageUrl} alt="" loading="lazy" />
-                          ) : (
-                            <span
-                              className="pos-tile-initials"
-                              style={{ color: hotelColor(p.categoryId || p.name) }}
-                            >
-                              {personInitials(p.name)}
-                            </span>
-                          )}
-                          {p.isFavorite ? (
-                            <span className="pos-tile-star" aria-hidden>
-                              <Star className="h-3 w-3" fill="currentColor" />
-                            </span>
-                          ) : null}
+                          <span className="pos-tile-photo">
+                            {p.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={p.imageUrl} alt="" loading="lazy" />
+                            ) : (
+                              <span className="pos-tile-initials" style={{ color: hotelColor(p.categoryId || p.name) }}>
+                                {personInitials(p.name)}
+                              </span>
+                            )}
+                            {ranked ? (
+                              <span className="pos-tile-badge pos-tile-rank" aria-hidden>
+                                {idx + 1}
+                              </span>
+                            ) : p.isFavorite ? (
+                              <span className="pos-tile-badge pos-tile-star" aria-hidden>
+                                <Star className="h-3.5 w-3.5" fill="currentColor" />
+                              </span>
+                            ) : null}
+                          </span>
                         </span>
                         <span className="pos-tile-body">
                           <span className="pos-tile-name">{p.name}</span>
-                          <span className="pos-tile-foot">
-                            <span className="pos-tile-price">{money(p.salePrice)}</span>
+                          {ranked ? (
+                            <span className="pos-stock">{t("soldToday", { count: p.soldToday })}</span>
+                          ) : (
                             <StockHint available={p.available} />
-                          </span>
+                          )}
                         </span>
-                        {inCart > 0 ? <span className="pos-tile-qty">{inCart}</span> : null}
                       </button>
+                      <div className="pos-tile-foot">
+                        <span className="pos-tile-price">{money(p.salePrice)}</span>
+                        {inCart > 0 ? (
+                          <span className="pos-tile-stepper">
+                            <button
+                              type="button"
+                              tabIndex={-1}
+                              aria-label={`${t("less")}: ${p.name}`}
+                              onClick={() => setQty(p.posArticleId, inCart - 1)}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="pos-tile-qty">{inCart}</span>
+                            <button
+                              type="button"
+                              tabIndex={-1}
+                              className="pos-tile-plus-on"
+                              aria-label={`${t("more")}: ${p.name}`}
+                              disabled={out || (p.available != null && inCart >= p.available)}
+                              onClick={() => addProduct(p)}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            className="pos-tile-add"
+                            aria-label={t("addArticle", { name: p.name })}
+                            disabled={out}
+                            onClick={() => addProduct(p)}
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
                       {p.type === "RECIPE" && p.instructions ? (
                         <button
                           type="button"
@@ -862,99 +1087,126 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
             )}
           </div>
 
-          <div className="pos-legend mobile:hidden">
-            <span>
-              <kbd className="pos-kbd">F2</kbd> {t("barcodeShort")}
-            </span>
-            <span>
-              <kbd className="pos-kbd">F4</kbd> {t("cash")}
-            </span>
-            <span>
-              <kbd className="pos-kbd">F5</kbd> {t("card")}
-            </span>
-            <span>
-              <kbd className="pos-kbd">F6</kbd> {t("twint")}
-            </span>
-            <span>
-              <kbd className="pos-kbd">F7</kbd> {t("cardOffline")}
-            </span>
-            <span>
-              <kbd className="pos-kbd">↑↓←→</kbd> {t("arrowsHint")}
-            </span>
-            <span className="ml-auto">
-              {q ? t("searchAll") : null} {t("articleCount", { count: shown.length })}
-            </span>
-          </div>
+          {booked ? (
+            <div className="pos-toast" role="status" key={booked.saleId}>
+              <div className="pos-toast-row">
+                <span className="pos-toast-check" aria-hidden>
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="pos-toast-title">
+                    {t("booked", { method: methodLabel(t, booked.method, booked.cardBrand), amount: money(booked.total) })}
+                  </span>
+                  <span className="pos-toast-sub">
+                    {t("bookedSub", { no: booked.transactionNo, count: booked.count })}
+                  </span>
+                </span>
+                <button type="button" className="pos-toast-btn" onClick={() => go(`/pos/receipt/${booked.saleId}`)}>
+                  {t("receipt")}
+                </button>
+                {canRefund ? (
+                  <button
+                    type="button"
+                    className="pos-toast-btn pos-toast-btn-strong"
+                    disabled={undoMutation.isPending}
+                    onClick={() => undoMutation.mutate(booked)}
+                  >
+                    {undoMutation.isPending ? t("undoing") : t("undo")}
+                  </button>
+                ) : null}
+              </div>
+              <span className="pos-toast-bar" aria-hidden style={{ animationDuration: `${UNDO_MS}ms` }} />
+            </div>
+          ) : null}
         </section>
 
         {/* ── Cart ── */}
-        <aside className="pos-cart" data-open={cartOpen}>
+        <aside className="pos-cart" data-open={cartOpen} aria-label={t("order")}>
           <div className="pos-cart-head">
-            <div className="min-w-0">
-              <div className="text-[15px] font-semibold text-[var(--text)]">{t("order")}</div>
-              <div className="text-[12px] text-[var(--text-dim)]">{t("articleCount", { count: totals.count })}</div>
+            <div className="min-w-0 flex-1">
+              <div className="pos-cart-title">{t("order")}</div>
+              <div className="pos-cart-sub">
+                <span className={bump} key={`c${flash?.n ?? 0}`}>
+                  {t("articleCount", { count: totals.count })}
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-1">
-              <ParkButton disabled={cart.length === 0} onPark={parkCurrent} />
-              <button
-                type="button"
-                className="pos-btn pos-btn-ghost h-9 px-2.5 text-[12.5px] hover:text-[var(--danger)]"
-                disabled={cart.length === 0}
-                onClick={() => {
-                  resetSale();
-                  focusBarcode();
-                }}
-              >
-                <Trash2 className="h-4 w-4 shrink-0" />
-                {t("clearCart")}
-              </button>
-              <button
-                type="button"
-                className="pos-icon-btn tablet:hidden desktop:hidden"
-                onClick={() => setCartOpen(false)}
-                aria-label={t("close")}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            <ParkButton disabled={cart.length === 0} onPark={parkCurrent} />
+            <button
+              type="button"
+              className="pos-soft-btn pos-soft-btn-icon"
+              disabled={cart.length === 0}
+              aria-label={t("clearCart")}
+              title={t("clearCart")}
+              onClick={() => {
+                resetSale();
+                focusBarcode();
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className="pos-soft-btn pos-soft-btn-icon tablet:hidden desktop:hidden"
+              onClick={() => setCartOpen(false)}
+              aria-label={t("close")}
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
           <div className="pos-lines">
             {cart.length === 0 ? (
               <div className="pos-cart-empty">
-                <ShoppingBag className="h-6 w-6" />
-                <div className="mt-2 text-[13.5px] font-medium text-[var(--text-muted)]">{t("cartEmpty")}</div>
-                <div className="mt-1 text-[12.5px]">{t("cartEmptyHint")}</div>
+                <span className="pos-cart-empty-icon">
+                  <ShoppingBag className="h-6 w-6" />
+                </span>
+                <div className="mt-3 text-[15px] font-semibold text-[var(--text)]">{t("cartEmpty")}</div>
+                <div className="mt-1 text-[13.5px]">{t("cartEmptyHint")}</div>
               </div>
             ) : (
               cart.map((l) => {
                 const gross = l.unitPrice * l.quantity;
                 const net = l.isComplimentary ? 0 : gross * totals.factor;
-                const showGross = l.isComplimentary || (lineDiscounted && !l.isComplimentary);
+                const showGross = l.isComplimentary || lineDiscounted;
                 const short = l.available != null && l.quantity > l.available;
                 const atMax = l.available != null && l.quantity >= l.available;
+                const img = productById.get(l.posArticleId)?.imageUrl ?? null;
+                const isOpen = openLine === l.posArticleId;
+                const lit = flash?.id === l.posArticleId ? (flash.n % 2 ? "pos-flash-a" : "pos-flash-b") : "";
                 return (
                   <div key={l.posArticleId} className="pos-line" data-free={l.isComplimentary} data-short={short}>
-                    <div className="flex items-start gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-[14px] font-semibold text-[var(--text)]">{l.name}</span>
-                          {l.isComplimentary ? <span className="pos-mini-badge pos-mini-badge-ok">{t("free")}</span> : null}
-                        </div>
-                        <div className="mt-0.5 text-[12px] tabular-nums text-[var(--text-dim)]">
-                          {l.quantity} × {money(l.unitPrice)}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        {showGross ? (
-                          <div className="text-[11.5px] tabular-nums text-[var(--text-dim)] line-through">{money(gross)}</div>
-                        ) : null}
-                        <div className="text-[14px] font-semibold tabular-nums text-[var(--text)]">{money(net)}</div>
-                      </div>
-                    </div>
-                    <div className="mt-2 flex items-center gap-1.5">
+                    <div className={`pos-line-row ${lit}`}>
+                      <button
+                        type="button"
+                        className="pos-line-main"
+                        aria-expanded={isOpen}
+                        aria-label={t("lineActions", { name: l.name })}
+                        onClick={() => setOpenLine(isOpen ? null : l.posArticleId)}
+                      >
+                        <span className="pos-line-thumb">
+                          {img ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={img} alt="" />
+                          ) : (
+                            <span style={{ color: hotelColor(l.name) }}>{personInitials(l.name)}</span>
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="pos-line-name">{l.name}</span>
+                          <span className="pos-line-sub">
+                            <span className="tabular-nums">{money(l.unitPrice)}</span>
+                            {l.isComplimentary ? <span className="pos-mini-badge pos-mini-badge-ok">{t("free")}</span> : null}
+                            {l.available != null && (short || l.available <= LOW_STOCK) ? (
+                              <span className={short ? "text-[var(--danger)]" : undefined}>
+                                · {t("stockLeft", { count: l.available })}
+                              </span>
+                            ) : null}
+                          </span>
+                        </span>
+                      </button>
                       <div className="pos-stepper">
-                        <button type="button" onClick={() => setQty(l.posArticleId, l.quantity - 1)} aria-label={t("less")}>
+                        <button type="button" onClick={() => setQty(l.posArticleId, l.quantity - 1)} aria-label={`${t("less")}: ${l.name}`}>
                           <Minus className="h-3.5 w-3.5" />
                         </button>
                         <QtyField value={l.quantity} onCommit={(n) => setQty(l.posArticleId, n)} label={t("changeQty")} />
@@ -962,39 +1214,30 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
                           type="button"
                           onClick={() => setQty(l.posArticleId, l.quantity + 1)}
                           disabled={atMax}
-                          aria-label={t("more")}
+                          aria-label={`${t("more")}: ${l.name}`}
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      {l.available != null && (short || l.available <= LOW_STOCK) ? (
-                        <span className={short ? "pos-line-stock text-[var(--danger)]" : "pos-line-stock"}>
-                          {t("stockLeft", { count: l.available })}
-                        </span>
-                      ) : null}
-                      <span className="flex-1" />
-                      {canDiscount ? (
-                        <button
-                          type="button"
-                          className="pos-chip-btn"
-                          data-on={l.isComplimentary}
-                          onClick={() => toggleFree(l.posArticleId)}
-                          title={t("freeArticle")}
-                        >
-                          <Gift className="h-3.5 w-3.5" />
-                          {t("free")}
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="pos-icon-btn hover:text-[var(--danger)]"
-                        onClick={() => removeLine(l.posArticleId)}
-                        aria-label={t("remove")}
-                        title={t("remove")}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <span className="pos-line-total">
+                        {showGross ? <span className="pos-line-gross">{money(gross)}</span> : null}
+                        {money(net)}
+                      </span>
                     </div>
+                    {isOpen ? (
+                      <div className="pos-line-actions">
+                        {canDiscount ? (
+                          <button type="button" className="pos-chip-btn" data-on={l.isComplimentary} onClick={() => toggleFree(l.posArticleId)}>
+                            <Gift className="h-3.5 w-3.5" />
+                            {t("free")}
+                          </button>
+                        ) : null}
+                        <button type="button" className="pos-chip-btn pos-chip-danger" onClick={() => removeLine(l.posArticleId)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                          {t("remove")}
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })
@@ -1047,119 +1290,135 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
                   ) : null}
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-[12.5px] text-[var(--text-muted)]">
-                  <Gift className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" />
+                <div className="flex items-center gap-2 text-[13px] text-[var(--text-muted)]">
+                  <Gift className="h-4 w-4 shrink-0 text-[var(--success)]" />
                   <span className="min-w-0 flex-1 truncate">
                     {t("freeReason")}: <strong className="font-semibold text-[var(--text)]">{freeReason}</strong>
                   </span>
-                  <button type="button" className="font-semibold text-[var(--primary)]" onClick={() => setReasonOpen(true)}>
+                  <button type="button" className="pos-link-btn" onClick={() => setReasonOpen(true)}>
                     {t("changeReason")}
                   </button>
                 </div>
               )
             ) : canDiscount ? (
-              <div className="pos-box p-0">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text)]"
-                  onClick={() => setDiscountOpen((v) => !v)}
-                  aria-expanded={discountOpen}
-                  disabled={cart.length === 0}
-                >
-                  <Tag className="h-4 w-4 shrink-0 text-[var(--text-dim)]" />
-                  <span className="flex-1">{t("discountOrVoucher")}</span>
-                  {discountLabel ? <span className="pos-mini-badge pos-mini-badge-info">{discountLabel}</span> : null}
-                  <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-[var(--text-dim)] transition-transform ${discountOpen ? "rotate-180" : ""}`}
-                  />
-                </button>
-                {discountOpen && cart.length > 0 ? (
-                  <div className="space-y-2 border-t border-[var(--border-subtle)] px-3 pb-3 pt-2.5">
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {bootstrap.vouchers.map((v) => (
-                        <button
-                          key={v.code}
-                          type="button"
-                          className="pos-voucher"
-                          data-on={discount.kind === "voucher" && discount.code === v.code}
-                          onClick={() => applyVoucher(v.code, v.discountPercent)}
-                        >
-                          <span className="block text-[13px] font-semibold">{v.name}</span>
-                          <span className="block text-[11px] opacity-75">−{v.discountPercent}%</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <div className="pos-addon-input">
-                        <input
-                          inputMode="decimal"
-                          placeholder={t("manualPercent")}
-                          value={manualPercent}
-                          onChange={(e) => setManualPercent(e.target.value)}
-                          onBlur={() => manualPercent && applyManualPercent()}
-                          onKeyDown={(e) => e.key === "Enter" && applyManualPercent()}
-                        />
-                        <span>%</span>
-                      </div>
-                      <div className="pos-addon-input">
-                        <input
-                          inputMode="decimal"
-                          placeholder={t("manualAmount")}
-                          value={manualAmount}
-                          onChange={(e) => setManualAmount(e.target.value)}
-                          onBlur={() => manualAmount && applyManualAmount()}
-                          onKeyDown={(e) => e.key === "Enter" && applyManualAmount()}
-                        />
-                        <span>{currency}</span>
-                      </div>
-                    </div>
-                    {discount.kind !== "none" ? (
+              discountOpen && cart.length > 0 ? (
+                <div className="pos-discount-pick" role="group" aria-label={t("discountOrVoucher")}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {bootstrap.vouchers.map((v) => (
                       <button
+                        key={v.code}
                         type="button"
-                        className="text-[12px] font-semibold text-[var(--text-dim)] hover:text-[var(--danger)]"
-                        onClick={() => {
-                          setDiscount({ kind: "none" });
-                          setManualPercent("");
-                          setManualAmount("");
-                        }}
+                        className="pos-voucher"
+                        data-on={discount.kind === "voucher" && discount.code === v.code}
+                        onClick={() => applyVoucher(v.code, v.discountPercent)}
                       >
+                        {v.name}
+                        <span>−{v.discountPercent} %</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="pos-addon-input">
+                      <input
+                        inputMode="decimal"
+                        aria-label={t("manualPercent")}
+                        placeholder={t("manualPercent")}
+                        value={manualPercent}
+                        onChange={(e) => setManualPercent(e.target.value)}
+                        onBlur={() => manualPercent && applyManualPercent()}
+                        onKeyDown={(e) => e.key === "Enter" && applyManualPercent()}
+                      />
+                      <span>%</span>
+                    </div>
+                    <div className="pos-addon-input">
+                      <input
+                        inputMode="decimal"
+                        aria-label={t("manualAmount")}
+                        placeholder={t("manualAmount")}
+                        value={manualAmount}
+                        onChange={(e) => setManualAmount(e.target.value)}
+                        onBlur={() => manualAmount && applyManualAmount()}
+                        onKeyDown={(e) => e.key === "Enter" && applyManualAmount()}
+                      />
+                      <span>{currency}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button type="button" className="pos-link-btn" onClick={() => setDiscountOpen(false)}>
+                      {t("cancelPick")}
+                    </button>
+                    {discount.kind !== "none" ? (
+                      <button type="button" className="pos-link-btn pos-link-danger" onClick={clearDiscount}>
                         {t("clearDiscount")}
                       </button>
                     ) : null}
                   </div>
-                ) : null}
-              </div>
+                </div>
+              ) : discountLabel ? (
+                <div className="flex items-center gap-2">
+                  <span className="pos-discount-chip">
+                    <Tag className="h-3.5 w-3.5 shrink-0" />
+                    {discountLabel}
+                    <button type="button" onClick={clearDiscount} aria-label={t("clearDiscount")} title={t("clearDiscount")}>
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                  <button type="button" className="pos-link-btn" disabled={cart.length === 0} onClick={() => setDiscountOpen(true)}>
+                    {t("changeDiscount")}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="pos-discount-open"
+                  onClick={() => setDiscountOpen(true)}
+                  aria-expanded={false}
+                  disabled={cart.length === 0}
+                >
+                  <Tag className="h-4 w-4 shrink-0" />
+                  <span className="flex-1 text-left">{t("discountOrVoucher")}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0" />
+                </button>
+              )
             ) : null}
 
             <div className="pos-sum">
+              <div className="pos-sum-row">
+                <span>{t("subtotal")}</span>
+                <span>{money(totals.subtotal)}</span>
+              </div>
               {totals.discountAmount > 0 ? (
-                <>
-                  <div className="pos-sum-row">
-                    <span>{t("subtotal")}</span>
-                    <span>{money(totals.subtotal)}</span>
-                  </div>
-                  <div className="pos-sum-row">
-                    <span>
-                      {t("discount")}
-                      {discountLabel ? ` · ${discountLabel}` : ""}
-                    </span>
-                    <span>−{money(totals.discountAmount)}</span>
-                  </div>
-                </>
+                <div className="pos-sum-row">
+                  <span>
+                    {t("discount")}
+                    {discountLabel ? ` ${discountLabel}` : ""}
+                  </span>
+                  <span>−{money(totals.discountAmount)}</span>
+                </div>
               ) : null}
               <div className="pos-sum-row">
                 <span>{t("vatIncluded")}</span>
                 <span>{money(totals.vat)}</span>
               </div>
-              <div className="pos-sum-total">
-                <span>{t("totalDue")}</span>
-                <span>{money(totals.total)}</span>
-              </div>
+            </div>
+            <div className="pos-sum-total">
+              <span>{t("totalDue")}</span>
+              <strong className={bump} key={`t${flash?.n ?? 0}`}>
+                {money(totals.total)}
+              </strong>
             </div>
 
             {error ? (
               <div className="pos-alert" role="alert">
                 {error}
+              </div>
+            ) : null}
+            {notice && !error ? (
+              <div className="pos-note" role="status">
+                <span className="min-w-0 flex-1">{notice}</span>
+                <button type="button" className="pos-icon-btn" aria-label={t("close")} onClick={() => setNotice(null)}>
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             ) : null}
 
@@ -1179,6 +1438,11 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
         <PayDialog
           method={payMethod}
           total={totals.total}
+          discountNote={
+            totals.discountAmount > 0 && discountLabel
+              ? t("inclDiscount", { label: discountLabel, amount: money(totals.discountAmount) })
+              : null
+          }
           currency={currency}
           locale={locale}
           cardBrands={bootstrap.cardBrands}
@@ -1193,7 +1457,9 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
             setPayMethod(null);
             focusBarcode();
           }}
-          onConfirm={(v) => payMutation.mutate({ method: payMethod, ...v })}
+          onConfirm={(v) =>
+            payMutation.mutate({ method: payMethod, ...v, snapshot: { lines: cart, discount, freeReason } })
+          }
         />
       ) : null}
 
@@ -1205,6 +1471,15 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
           onReceipt={() => go(`/pos/receipt/${paid.saleId}`)}
           onClose={() => {
             setPaid(null);
+            focusBarcode();
+          }}
+        />
+      ) : null}
+
+      {helpOpen ? (
+        <PosShortcutsDialog
+          onClose={() => {
+            setHelpOpen(false);
             focusBarcode();
           }}
         />
@@ -1230,8 +1505,8 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
           <div className="pos-modal max-w-lg">
             <div className="pos-modal-head">
               <div>
-                <div className="text-[11.5px] font-medium text-[var(--text-dim)]">{t("recipeGuide")}</div>
-                <h2 id="pos-recipe-title" className="text-[16px] font-semibold text-[var(--text)]">
+                <div className="text-[12px] font-medium text-[var(--text-dim)]">{t("recipeGuide")}</div>
+                <h2 id="pos-recipe-title" className="text-[18px] font-semibold text-[var(--text)]">
                   {recipeGuide.name}
                 </h2>
               </div>
@@ -1239,8 +1514,8 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="max-h-[60vh] overflow-y-auto px-5 py-4">
-              <pre className="whitespace-pre-wrap font-sans text-[14px] leading-relaxed text-[var(--text)]">
+            <div className="max-h-[60vh] overflow-y-auto px-6 pb-6 pt-2">
+              <pre className="whitespace-pre-wrap font-sans text-[14.5px] leading-relaxed text-[var(--text)]">
                 {recipeGuide.instructions}
               </pre>
             </div>
@@ -1272,7 +1547,7 @@ export function PosTerminalClient({ bootstrap, currency, hotelLocale }: PosTermi
 
 function StockHint({ available }: { available: number | null }) {
   const t = useTranslations("pos");
-  if (available == null) return null;
+  if (available == null) return <span className="pos-stock">&nbsp;</span>;
   if (available <= 0) return <span className="pos-stock pos-stock-out">{t("outOfStock")}</span>;
   if (available <= LOW_STOCK) return <span className="pos-stock pos-stock-low">{t("stockLeft", { count: available })}</span>;
   return <span className="pos-stock">{t("inStock", { count: available })}</span>;

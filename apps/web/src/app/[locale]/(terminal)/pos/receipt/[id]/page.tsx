@@ -148,7 +148,7 @@ export default function ReceiptPage() {
 
   if (!sale) {
     return (
-      <PosTerminalShell title={t("title")}>
+      <PosTerminalShell title={t("title")} current="other">
         <div className="pos-page">
           <div className="pos-page-inner max-w-[560px] space-y-4">
             {actions}
@@ -173,7 +173,7 @@ export default function ReceiptPage() {
   const lastRefund = sale.refunds?.[0];
 
   return (
-    <PosTerminalShell title={t("title")}>
+    <PosTerminalShell title={t("title")} current="other">
       <div className="pos-page">
         <div className="pos-page-inner max-w-[560px] space-y-4">
           {actions}
