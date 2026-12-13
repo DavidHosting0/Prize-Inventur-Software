@@ -1,6 +1,14 @@
 import { cache } from "react";
+import { Prisma, type Unit } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { findProductByBarcode } from "@/lib/barcode";
 import {
+  productSaleQtyToStockUnits,
+  recipeQtyToStockUnits,
+} from "@/lib/liquid-stock";
+import { getCentralWarehouse } from "@/lib/warehouse";
+import {
+  DEFAULT_CARD_BRANDS,
   DEFAULT_COMPLIMENTARY_REASONS,
   DEFAULT_VOUCHER_PRESETS,
   type VoucherPreset,
@@ -24,6 +32,12 @@ export type PosProduct = {
   recipeId: string | null;
   /** Preparation steps for RECIPE articles; null for products / empty recipes. */
   instructions: string | null;
+  /**
+   * How many can still be sold from the central warehouse: bottles or
+   * pieces for products, portions for recipes (the scarcest ingredient).
+   * Null when it cannot be worked out, e.g. a recipe without ingredients.
+   */
+  available: number | null;
 };
 
 export type PosCategory = {
@@ -45,6 +59,8 @@ export type PosBootstrap = {
   warehouses: PosWarehouse[];
   vouchers: VoucherPreset[];
   complimentaryReasons: string[];
+  /** Brands to pick from for an offline card payment. */
+  cardBrands: string[];
   permissions: {
     canDiscount: boolean;
     canCreateProduct: boolean;
@@ -96,12 +112,76 @@ export function parseComplimentaryReasons(posSettings: unknown): string[] {
   return [...DEFAULT_COMPLIMENTARY_REASONS];
 }
 
+/** The hotel's card brands for offline card payments; the default list when none is set. */
+export function parseCardBrands(posSettings: unknown): string[] {
+  if (posSettings && typeof posSettings === "object" && "cardBrands" in posSettings) {
+    const raw = (posSettings as { cardBrands: unknown }).cardBrands;
+    if (Array.isArray(raw)) {
+      const seen = new Set<string>();
+      const brands = raw
+        .map((r) => String(r ?? "").trim().slice(0, 40))
+        .filter((r) => r.length > 0 && !seen.has(r.toLowerCase()) && seen.add(r.toLowerCase()))
+        .slice(0, 20);
+      if (brands.length > 0) return brands;
+    }
+  }
+  return [...DEFAULT_CARD_BRANDS];
+}
+
+type StockFields = {
+  trackLiquid: boolean;
+  bottleContentMl: Prisma.Decimal | null;
+  unit: Unit;
+  stockLevels: { quantity: Prisma.Decimal }[];
+};
+
+function stockOf(product: StockFields): Prisma.Decimal {
+  return product.stockLevels.reduce(
+    (sum, s) => sum.add(s.quantity),
+    new Prisma.Decimal(0)
+  );
+}
+
+/** Whole bottles / pieces of a product the till can still sell. */
+function productAvailable(product: StockFields): number {
+  const perSale = productSaleQtyToStockUnits(product, 1);
+  if (perSale.lte(0)) return 0;
+  return Math.max(0, Math.floor(Number(stockOf(product).div(perSale))));
+}
+
+/** Whole portions of a recipe: the scarcest ingredient decides. */
+function recipeAvailable(
+  items: { quantity: Prisma.Decimal; unit: Unit; product: StockFields }[]
+): number | null {
+  let portions: number | null = null;
+  for (const item of items) {
+    const perPortion = recipeQtyToStockUnits(item.product, item.quantity, item.unit);
+    if (perPortion.lte(0)) continue;
+    const n = Math.max(0, Math.floor(Number(stockOf(item.product).div(perPortion))));
+    portions = portions == null ? n : Math.min(portions, n);
+  }
+  return portions;
+}
+
 /** POS bootstrap from PosArticle / PosCategory configuration. */
 export const loadPosBootstrap = cache(
   async (
     hotelId: string,
     opts?: { canDiscount?: boolean; canCreateProduct?: boolean }
   ): Promise<PosBootstrap> => {
+    // Sales are booked out of the central warehouse, so that is the stock
+    // the till can promise.
+    const central = await getCentralWarehouse(hotelId).catch(() => null);
+    const stockSelect = {
+      trackLiquid: true,
+      bottleContentMl: true,
+      unit: true,
+      stockLevels: {
+        where: { warehouseId: central?.id ?? "-" },
+        select: { quantity: true },
+      },
+    } as const;
+
     const [categories, articles, warehouses, hotel] = await Promise.all([
       prisma.posCategory.findMany({
         where: { hotelId, isActive: true },
@@ -113,10 +193,19 @@ export const loadPosBootstrap = cache(
         orderBy: [{ isFavorite: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
         include: {
           product: {
-            select: { sku: true, barcode: true, isActive: true },
+            select: { sku: true, barcode: true, isActive: true, ...stockSelect },
           },
           recipe: {
-            select: { instructions: true },
+            select: {
+              instructions: true,
+              items: {
+                select: {
+                  quantity: true,
+                  unit: true,
+                  product: { select: stockSelect },
+                },
+              },
+            },
           },
         },
       }),
@@ -167,6 +256,13 @@ export const loadPosBootstrap = cache(
           a.type === "RECIPE" && a.recipe?.instructions?.trim()
             ? a.recipe.instructions.trim()
             : null,
+        available: !central
+          ? null
+          : a.type === "PRODUCT"
+            ? a.product
+              ? productAvailable(a.product)
+              : null
+            : recipeAvailable(a.recipe?.items ?? []),
       }));
 
     return {
@@ -180,6 +276,7 @@ export const loadPosBootstrap = cache(
       warehouses: resolvedWarehouses,
       vouchers: parseVouchers(hotel?.posSettings),
       complimentaryReasons: parseComplimentaryReasons(hotel?.posSettings),
+      cardBrands: parseCardBrands(hotel?.posSettings),
       permissions: {
         canDiscount: opts?.canDiscount ?? false,
         canCreateProduct: opts?.canCreateProduct ?? false,
@@ -188,26 +285,25 @@ export const loadPosBootstrap = cache(
   }
 );
 
-/** Resolve barcode → active PRODUCT PosArticle for this hotel. */
+/**
+ * Resolve barcode → PRODUCT PosArticle for this hotel. Uses the same lookup
+ * as receiving: EAN/UPC spellings and single-item codes learned while
+ * counting work too; case codes do not (the till sells single units).
+ * isActive is false when the article or its product is switched off.
+ */
 export async function resolvePosArticleByBarcode(
   hotelId: string,
   code: string
 ) {
-  const product = await prisma.product.findFirst({
-    where: {
-      hotelId,
-      isActive: true,
-      OR: [{ barcode: code }, { ean: code }, { sku: code }],
-    },
-  });
+  const product = await findProductByBarcode(hotelId, code);
   if (!product) return null;
   const article = await prisma.posArticle.findFirst({
     where: {
       hotelId,
       productId: product.id,
       type: "PRODUCT",
-      isActive: true,
     },
+    orderBy: { isActive: "desc" },
   });
   if (!article) return null;
   return {
@@ -221,7 +317,7 @@ export async function resolvePosArticleByBarcode(
     vatRate: article.vatRate.toString(),
     categoryId: article.posCategoryId ?? "",
     isFavorite: article.isFavorite,
-    isActive: article.isActive,
+    isActive: article.isActive && product.isActive,
     imageUrl: article.imageUrl,
     productId: product.id,
     recipeId: null,

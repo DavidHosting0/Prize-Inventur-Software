@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button, Card, CardBody, CardHeader, Input, Label } from "@prize/ui";
 import { FormSplitLayout } from "@/components/form-split-layout";
 import { InlineAlert } from "@/components/inline-alert";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowUp, Plus, Trash2 } from "lucide-react";
 import { InventoryControlSettings } from "@/components/inventory-control-settings";
 import { InventoryZonesCard } from "@/components/inventory-zones-card";
 import { CostCentersCard } from "@/components/cost-centers-card";
@@ -27,6 +27,9 @@ export default function SettingsPage() {
   const [timezone, setTimezone] = useState("");
   const [reasons, setReasons] = useState<string[]>([]);
   const [newReason, setNewReason] = useState("");
+  const [brands, setBrands] = useState<string[]>([]);
+  const [newBrand, setNewBrand] = useState("");
+  const [brandsSaved, setBrandsSaved] = useState(false);
   const [inv, setInv] = useState<InventorySettingsJson>({
     ...DEFAULT_INVENTORY_SETTINGS,
   });
@@ -51,6 +54,9 @@ export default function SettingsPage() {
     setTimezone(h.timezone ?? "");
     if (Array.isArray(data.data?.complimentaryReasons)) {
       setReasons(data.data.complimentaryReasons);
+    }
+    if (Array.isArray(data.data?.cardBrands)) {
+      setBrands(data.data.cardBrands);
     }
     if (data.data?.inventorySettings) {
       setInv(data.data.inventorySettings as InventorySettingsJson);
@@ -95,6 +101,35 @@ export default function SettingsPage() {
     },
     onError: (e: Error) => setError(e.message),
   });
+
+  const saveBrands = useMutation({
+    mutationFn: async (next: string[]) => {
+      const cleaned = next.map((b) => b.trim()).filter(Boolean);
+      const res = await fetch("/api/v1/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cardBrands: cleaned }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error);
+      return res.json();
+    },
+    onSuccess: () => {
+      setError(null);
+      setBrandsSaved(true);
+      qc.invalidateQueries({ queryKey: ["settings"] });
+      setTimeout(() => setBrandsSaved(false), 2000);
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+
+  function addBrand() {
+    const label = newBrand.trim().slice(0, 40);
+    if (!label) return;
+    if (!brands.some((b) => b.toLowerCase() === label.toLowerCase())) {
+      setBrands((prev) => [...prev, label]);
+    }
+    setNewBrand("");
+  }
 
   const saveInventory = useMutation({
     mutationFn: async (next: InventorySettingsJson) => {
@@ -524,6 +559,108 @@ export default function SettingsPage() {
                   </Button>
                 </div>
                 {reasonsSaved ? (
+                  <InlineAlert tone="success">{t("saved")}</InlineAlert>
+                ) : null}
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div>
+                  <div>{t("cardBrands")}</div>
+                  <p className="mt-1 text-xs font-normal text-[var(--text-muted)]">
+                    {t("cardBrandsHint")}
+                  </p>
+                </div>
+              </CardHeader>
+              <CardBody className="space-y-3">
+                <div className="space-y-2">
+                  {brands.map((brand, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="w-5 shrink-0 text-right text-xs tabular-nums text-[var(--text-dim)]">
+                        {idx < 9 ? idx + 1 : ""}
+                      </span>
+                      <Input
+                        className="flex-1"
+                        maxLength={40}
+                        value={brand}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setBrands((prev) => prev.map((b, i) => (i === idx ? value : b)));
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() =>
+                          setBrands((prev) => {
+                            const next = [...prev];
+                            [next[idx - 1], next[idx]] = [next[idx]!, next[idx - 1]!];
+                            return next;
+                          })
+                        }
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[var(--border)] text-[var(--text-dim)] hover:bg-[var(--subtle)] hover:text-[var(--text)] disabled:opacity-30"
+                        title={t("moveUp")}
+                        aria-label={t("moveUp")}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={brands.length <= 1}
+                        onClick={() => setBrands((prev) => prev.filter((_, i) => i !== idx))}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[var(--border)] text-[var(--text-dim)] hover:bg-[var(--danger-muted)] hover:text-[var(--danger)] disabled:opacity-30"
+                        title={t("removeCardBrand")}
+                        aria-label={t("removeCardBrand")}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    className="flex-1"
+                    maxLength={40}
+                    placeholder={t("newCardBrand")}
+                    value={newBrand}
+                    onChange={(e) => setNewBrand(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addBrand();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={addBrand}
+                    disabled={!newBrand.trim() || brands.length >= 20}
+                  >
+                    <Plus className="mr-1 h-4 w-4" />
+                    {t("addCardBrand")}
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    onClick={() => saveBrands.mutate(brands)}
+                    disabled={saveBrands.isPending || brands.every((b) => !b.trim())}
+                  >
+                    {t("saveCardBrands")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      const defaults = data.data?.defaultCardBrands;
+                      if (Array.isArray(defaults) && defaults.length > 0) setBrands([...defaults]);
+                    }}
+                  >
+                    {t("resetCardBrands")}
+                  </Button>
+                </div>
+                {brandsSaved ? (
                   <InlineAlert tone="success">{t("saved")}</InlineAlert>
                 ) : null}
               </CardBody>

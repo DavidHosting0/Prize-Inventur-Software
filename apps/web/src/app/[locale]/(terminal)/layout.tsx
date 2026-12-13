@@ -17,11 +17,13 @@ export default async function TerminalLayout({
   const { locale } = await params;
   setRequestLocale(locale);
   const user = await getSessionUser();
+  const urlSlug = (await headers()).get(HOTEL_SLUG_HEADER);
   if (!user?.id) {
-    redirect(`${localeAppPath(locale, "/login")}?next=${encodeURIComponent(localeAppPath(locale, "/pos"))}`);
+    // Back to this hotel's till after signing in, not to a till without a hotel.
+    const back = urlSlug ? hotelAppPath(urlSlug.toLowerCase(), locale, "/pos") : localeAppPath(locale, "/pos");
+    redirect(`${localeAppPath(locale, "/login")}?next=${encodeURIComponent(back)}`);
   }
   const groupHome = localeAppPath(locale, "/group/dashboard");
-  const urlSlug = (await headers()).get(HOTEL_SLUG_HEADER);
   if (!urlSlug) {
     if (user.hotelSlug) redirect(hotelAppPath(user.hotelSlug, locale, "/pos"));
     if (user.accountType === "GROUP") redirect(groupHome);
